@@ -11,6 +11,7 @@ const adminState = {
   filesByProduct: {}, // { [productId]: { product_id, file_path, file_name } }
   filesLoading: false,
   filesLoadedForUser: null,
+  selectedIds: new Set(),
   busy: false,
   message: '',
   messageType: 'info'
@@ -106,9 +107,22 @@ function renderAdminPage() {
       ${adminState.showForm ? renderAdminForm(editing) : ''}
 
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-100 bg-slate-50/70">
+          <div class="text-xs font-bold text-slate-600">
+            선택됨 <span class="text-[#0095C2] font-black">${adminState.selectedIds ? adminState.selectedIds.size : 0}</span>건 · 공개 <span class="text-teal-700 font-black">${items.filter(x => x.isPublished).length}</span>건 / 비공개 <span class="text-slate-700 font-black">${items.filter(x => !x.isPublished).length}</span>건
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="adminBulkPublish(true, false)" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold transition">전체 한 번에 공개</button>
+            <button type="button" onclick="adminBulkPublish(true, true)" class="px-3 py-1.5 rounded-lg bg-[#00B0E1] hover:bg-[#0095C2] text-white text-[11px] font-bold transition">선택 공개</button>
+            <button type="button" onclick="adminBulkPublish(false, true)" class="px-3 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-700 text-white text-[11px] font-bold transition">선택 비공개</button>
+          </div>
+        </div>
         <table class="w-full text-left text-xs">
           <thead class="bg-slate-50 text-slate-500 border-b border-slate-100">
             <tr>
+              <th class="py-3 px-3 w-8 text-center">
+                <input type="checkbox" ${items.length && items.every(x => adminState.selectedIds && adminState.selectedIds.has(x.id)) ? 'checked' : ''} onchange="adminToggleSelectAll(this.checked)" aria-label="전체 선택">
+              </th>
               <th class="py-3 px-3">상태</th>
               <th class="py-3 px-3">제목</th>
               <th class="py-3 px-3">학년/과목</th>
@@ -120,11 +134,14 @@ function renderAdminPage() {
           <tbody class="divide-y divide-slate-100 text-slate-700">
             ${items.length ? items.map(p => `
               <tr class="hover:bg-slate-50">
+                <td class="py-3 px-3 text-center">
+                  <input type="checkbox" ${adminState.selectedIds && adminState.selectedIds.has(p.id) ? 'checked' : ''} onchange="adminToggleSelect('${esc(p.id)}', this.checked)" aria-label="${esc(p.title)} 선택">
+                </td>
                 <td class="py-3 px-3">
                   <button onclick="adminTogglePublish('${esc(p.id)}', ${!p.isPublished})" class="px-2 py-0.5 rounded text-[11px] font-bold ${p.isPublished ? 'bg-teal-100 text-teal-700' : 'bg-slate-200 text-slate-600'}">${p.isPublished ? '공개' : '비공개'}</button>
                 </td>
                 <td class="py-3 px-3 font-medium text-slate-900 max-w-xs truncate">${esc(p.title)}</td>
-                <td class="py-3 px-3">${esc(p.grade)} · ${esc(p.subject)}</td>
+                <td class="py-3 px-3">${esc(p.grade)} · ${esc(p.subject)}${p.publisher ? ` · ${esc(p.publisher)}` : ''}</td>
                 <td class="py-3 px-3" data-admin-file-cell="${esc(p.id)}">${renderAdminFileCell(p)}</td>
                 <td class="py-3 px-3 font-bold">${p.price.toLocaleString()}원</td>
                 <td class="py-3 px-3 text-center whitespace-nowrap">
@@ -132,7 +149,7 @@ function renderAdminPage() {
                   <button onclick="adminDelete('${esc(p.id)}')" class="text-red-500 font-semibold hover:underline">삭제</button>
                 </td>
               </tr>`).join('') : `
-              <tr><td colspan="6" class="py-10 text-center text-slate-400">등록된 자료가 없습니다. 오른쪽 위 [새 자료 등록]으로 시작하세요.</td></tr>`}
+              <tr><td colspan="7" class="py-10 text-center text-slate-400">등록된 자료가 없습니다. 오른쪽 위 [새 자료 등록]으로 시작하세요.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -410,7 +427,7 @@ function adminNotice(text) {
 function renderAdminForm(p) {
   const v = p || {
     title: '', grade: '고1', subject: '국어', publisher: '', area: '',
-    category: '', region: '', school: '', ebsBook: '', ebsPart: '',
+    category: '', semester: '', unit: '', region: '', school: '', ebsBook: '', ebsPart: '',
     price: 5900, originalPrice: '', format: 'PDF', pages: '', tags: [],
     description: '', tableOfContents: [], samplePreview: [], thumbnail: '', isPopular: false, isRecommended: false
   };
@@ -459,8 +476,20 @@ function renderAdminForm(p) {
           <label class="${label}">교과서 출판사 (선택)</label>
           <select id="af_publisher" class="${input}">
             <option value="">선택 안 함</option>
-            ${Array.from(new Set([...(((marketCfg(v.subject) || {}).naesin || { publishers: [] }).publishers), '비상교육(박)', '비상교육(강)', '천재교육(박)', '천재교육(이)', '미래엔', '신사고', '창비', '해냄에듀', '지학사', '동아출판', '금성출판사', 'YBM(한)', 'YBM(박)', '능률(김)', '능률(양)'])).map(x => `<option ${v.publisher === x ? 'selected' : ''}>${x}</option>`).join('')}
+            ${Array.from(new Set([...(((marketCfg(v.subject) || {}).naesin || { publishers: [] }).publishers), '천재교육(노)', '천재교육(정)', '천재교육(박)', '천재교육(이)', '비상교육(박)', '비상교육(강)', '미래엔', '신사고', '창비', '해냄에듀', '지학사', '동아출판', '금성출판사', 'YBM(한)', 'YBM(박)', '능률(김)', '능률(양)'])).map(x => `<option ${v.publisher === x ? 'selected' : ''}>${x}</option>`).join('')}
           </select>
+        </div>
+        <div>
+          <label class="${label}">학기 (선택)</label>
+          <select id="af_semester" class="${input}">
+            <option value="">선택 안 함</option>
+            <option value="1학기" ${v.semester === '1학기' ? 'selected' : ''}>1학기</option>
+            <option value="2학기" ${v.semester === '2학기' ? 'selected' : ''}>2학기</option>
+          </select>
+        </div>
+        <div>
+          <label class="${label}">단원 (선택)</label>
+          <input id="af_unit" class="${input}" value="${esc(v.unit || '')}" placeholder="예: 1단원 너와 나, 함께하는 삶">
         </div>
         <div>
           <label class="${label}">지역</label>
@@ -685,6 +714,8 @@ async function adminSaveProduct(e) {
       subject: $('af_subject').value,
       category: $('af_category').value || null,
       publisher: $('af_publisher').value || '',
+      semester: $('af_semester') ? ($('af_semester').value || null) : null,
+      unit: $('af_unit') ? ($('af_unit').value.trim() || null) : null,
       region: $('af_category').value === '내신기출' ? ($('af_region').value || null) : null,
       school: $('af_category').value === '내신기출' ? ($('af_school').value.trim() || null) : null,
       ebs_book: $('af_category').value === 'EBS' ? ($('af_ebs_book').value || null) : null,
@@ -713,13 +744,22 @@ async function adminSaveProduct(e) {
 
     setProgress('자료 정보 저장 중...');
     let productId = adminState.editingId;
-    if (productId) {
-      const { error } = await client.from('products').update(row).eq('id', productId);
-      if (error) throw new Error('저장 실패: ' + error.message);
-    } else {
-      const { data, error } = await client.from('products').insert(row).select('id').single();
-      if (error) throw new Error('저장 실패: ' + error.message);
-      productId = data.id;
+    const writeProduct = async (payload) => {
+      if (productId) {
+        return await client.from('products').update(payload).eq('id', productId);
+      }
+      return await client.from('products').insert(payload).select('id').single();
+    };
+    let saveRes = await writeProduct(row);
+    if (saveRes.error && /semester|unit/i.test(saveRes.error.message || '')) {
+      const fallbackRow = { ...row };
+      delete fallbackRow.semester;
+      delete fallbackRow.unit;
+      saveRes = await writeProduct(fallbackRow);
+    }
+    if (saveRes.error) throw new Error('저장 실패: ' + saveRes.error.message);
+    if (!productId) {
+      productId = saveRes.data.id;
       // 이후 파일 업로드가 실패해 재시도해도 같은 자료가 중복 생성되지 않도록 저장된 id를 기억합니다.
       adminState.editingId = productId;
     }
@@ -770,6 +810,62 @@ async function adminTogglePublish(id, publish) {
   }
   adminSetMessage(publish ? '공개로 전환했습니다.' : '비공개로 전환했습니다.', 'success');
   await loadCatalog();
+}
+
+function adminToggleSelect(id, checked) {
+  if (!adminState.selectedIds) adminState.selectedIds = new Set();
+  if (checked) adminState.selectedIds.add(id);
+  else adminState.selectedIds.delete(id);
+  renderApp();
+}
+
+function adminToggleSelectAll(checked) {
+  if (!adminState.selectedIds) adminState.selectedIds = new Set();
+  adminState.selectedIds.clear();
+  if (checked) {
+    (catalogState.dbProducts || []).forEach(p => adminState.selectedIds.add(p.id));
+  }
+  renderApp();
+}
+
+async function adminBulkPublish(publish, onlySelected) {
+  if (!isAdminUser() || !authState.client || adminState.busy) return;
+  const allItems = catalogState.dbProducts || [];
+  let targetIds = [];
+  if (onlySelected) {
+    targetIds = Array.from(adminState.selectedIds || []).filter(id => allItems.some(p => p.id === id));
+    if (!targetIds.length) {
+      if (typeof showToast === 'function') showToast('먼저 체크박스로 자료를 선택해주세요.', 'info');
+      return;
+    }
+  } else {
+    targetIds = allItems.filter(p => p.isPublished !== publish).map(p => p.id);
+    if (!targetIds.length) {
+      if (typeof showToast === 'function') showToast(publish ? '이미 모든 자료가 공개 상태입니다.' : '이미 모든 자료가 비공개 상태입니다.', 'info');
+      return;
+    }
+    if (!confirm(`등록된 자료 ${targetIds.length}건을 한 번에 ${publish ? '공개' : '비공개'}로 전환할까요?`)) return;
+  }
+  adminState.busy = true;
+  try {
+    const { error } = await authState.client
+      .from('products')
+      .update({ is_published: publish })
+      .in('id', targetIds);
+    if (error) throw error;
+    if (onlySelected && adminState.selectedIds) adminState.selectedIds.clear();
+    const msg = `${targetIds.length}건을 한 번에 ${publish ? '공개' : '비공개'}로 전환했습니다.`;
+    adminSetMessage(msg, 'success');
+    if (typeof showToast === 'function') showToast(msg, 'success');
+    await loadCatalog();
+  } catch (err) {
+    const em = '일괄 전환 실패: ' + (err && err.message ? err.message : err);
+    adminSetMessage(em, 'error');
+    if (typeof showToast === 'function') showToast(em, 'error');
+    renderApp();
+  } finally {
+    adminState.busy = false;
+  }
 }
 
 async function adminDelete(id) {

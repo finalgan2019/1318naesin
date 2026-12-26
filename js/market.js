@@ -142,9 +142,9 @@ const MARKET_CONFIG = {
 // 국어·영어 학년별 교과서 출판사 & 1·2학기 단원 구성
 const GRADE_TEXTBOOK_PUBLISHERS = {
   '국어': {
-    '중1': ['비상교육', '천재교육(노)', '천재교육(박)', '미래엔', '동아출판', '지학사', '창비', '교학사'],
-    '중2': ['비상교육', '천재교육(노)', '천재교육(박)', '미래엔', '동아출판', '지학사', '창비', '교학사'],
-    '중3': ['비상교육', '천재교육(노)', '천재교육(박)', '미래엔', '동아출판', '지학사', '창비', '교학사'],
+    '중1': ['비상교육', '천재교육(노)', '천재교육(정)', '천재교육(박)', '미래엔', '동아출판', '지학사', '창비', '교학사'],
+    '중2': ['비상교육', '천재교육(노)', '천재교육(정)', '천재교육(박)', '미래엔', '동아출판', '지학사', '창비', '교학사'],
+    '중3': ['비상교육', '천재교육(노)', '천재교육(정)', '천재교육(박)', '미래엔', '동아출판', '지학사', '창비', '교학사'],
     '고1': ['비상교육(박)', '천재교육(박)', '천재교육(이)', '미래엔', '신사고', '창비', '해냄에듀', '지학사', '동아출판', '금성출판사'],
     '고2': ['비상교육', '천재교육', '미래엔', '신사고', '창비', '해냄에듀', '지학사', '동아출판', '금성출판사'],
     '고3': ['비상교육', '천재교육', '미래엔', '신사고', '창비', '해냄에듀', '지학사', '동아출판']
@@ -311,8 +311,8 @@ function mkItems(opt) {
   if (opt.book) out = out.filter(p => p.ebsBook === opt.book);
   if (opt.part) out = out.filter(p => p.ebsPart === opt.part);
   if (opt.gPub) out = out.filter(p => p.publisher === opt.gPub);
-  if (opt.gSem) out = out.filter(p => p.semester === opt.gSem);
-  if (opt.gUnit) out = out.filter(p => p.unit === opt.gUnit);
+  if (opt.gSem) out = out.filter(p => p.semester === opt.gSem || (!p.semester && (p.tags || []).includes(opt.gSem)));
+  if (opt.gUnit) out = out.filter(p => p.unit === opt.gUnit || (!p.unit && (p.tags || []).includes(opt.gUnit)));
   if (opt.nGrade) out = out.filter(p => p.grade === opt.nGrade);
   if (opt.nPub) out = out.filter(p => p.publisher === opt.nPub);
   if (opt.nRegion) out = out.filter(p => p.region === opt.nRegion);
