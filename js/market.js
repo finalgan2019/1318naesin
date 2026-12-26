@@ -316,7 +316,8 @@ function mkItems(opt) {
   if (opt.nGrade) out = out.filter(p => p.grade === opt.nGrade);
   if (opt.nPub) {
     const basePub = opt.nPub.replace(/교육|출판사?|\([^)]*\)/g, '').trim();
-    out = out.filter(p => p.publisher === opt.nPub || (p.publisher || '').startsWith(basePub));
+    const hasAuthor = /\([^)]+\)/.test(opt.nPub);
+    out = out.filter(p => p.publisher === opt.nPub || (!hasAuthor && (p.publisher || '').startsWith(basePub)));
   }
   if (opt.nRegion) out = out.filter(p => p.region === opt.nRegion);
   if (opt.nSchool && opt.nSchool.trim()) {
