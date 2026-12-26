@@ -1494,7 +1494,7 @@ function renderProductDetailPage() {
     ? Math.round(((prod.originalPrice - prod.price) / prod.originalPrice) * 100)
     : 0;
 
-  const samplePageData = prod.samplePreview.find(s => s.page === appState.previewCurrentPage) || prod.samplePreview[0];
+  const samplePageData = prod.samplePreview.find(s => s.page === appState.previewCurrentPage) || prod.samplePreview[appState.previewCurrentPage - 1] || prod.samplePreview[0];
 
   return `
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -1572,7 +1572,7 @@ function renderProductDetailPage() {
                 <!-- Document Footer in Preview -->
                 <div class="mt-8 pt-3 border-t border-slate-200 flex justify-between items-center text-[11px] text-slate-400">
                   <span>저작권 등록: 1318내신닷컴 License Verified</span>
-                  <span class="text-red-500 font-semibold">※ 3페이지부터는 구매 후 전체 열람 및 다운로드가 가능합니다.</span>
+                  <span class="${isFree ? 'text-emerald-600' : 'text-red-500'} font-semibold">${isFree ? '※ 무료 기출 공개 자료입니다. 우측 버튼으로 전체 PDF를 바로 받으세요.' : '※ 3페이지부터는 구매 후 전체 열람 및 다운로드가 가능합니다.'}</span>
                 </div>
 
               </div>
