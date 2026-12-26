@@ -12,6 +12,9 @@ const lmState = {
   workbook: null,
   idx: 0,
   viewMode: 'question', // 'question' | 'concept'
+  layoutMode: 'slide', // 'slide' | 'scroll'
+  slideIdx: 0,
+  fontStyle: 'gothic', // 'gothic' | 'serif'
   sidebarOpen: true,
   showSolution: false,
   hideChoices: false,
@@ -39,7 +42,63 @@ const lmState = {
 
 function _lmGetQKey(q, idx) {
   const base = String((q && q.id) || `q_${idx}`);
-  return lmState.viewMode === 'concept' ? `${base}__concept` : base;
+  if (lmState.viewMode === 'concept') return `${base}__concept`;
+  if (lmState.layoutMode === 'slide') return `${base}__s${lmState.slideIdx}`;
+  return base;
+}
+
+function _lmSplitPassageChunks(passage, maxChars = 460) {
+  const raw = String(passage || '').trim();
+  if (!raw) return [];
+  if (raw.length <= maxChars) return [raw];
+  const paras = raw.split(/\n{2,}|\n/).map(s => s.trim()).filter(Boolean);
+  const chunks = [];
+  let cur = '';
+  for (const p of paras) {
+    if (!cur) {
+      if (p.length <= maxChars) {
+        cur = p;
+      } else {
+        for (let i = 0; i < p.length; i += maxChars) {
+          chunks.push(p.slice(i, i + maxChars));
+        }
+      }
+    } else if ((cur + '\n\n' + p).length <= maxChars) {
+      cur += '\n\n' + p;
+    } else {
+      chunks.push(cur);
+      if (p.length <= maxChars) {
+        cur = p;
+      } else {
+        for (let i = 0; i < p.length; i += maxChars) {
+          chunks.push(p.slice(i, i + maxChars));
+        }
+        cur = '';
+      }
+    }
+  }
+  if (cur) chunks.push(cur);
+  return chunks.length ? chunks : [raw];
+}
+
+function _lmBuildSlides(q) {
+  const slides = [];
+  if (q && q.passage && String(q.passage).trim()) {
+    const chunks = _lmSplitPassageChunks(q.passage, 460);
+    chunks.forEach((txt, i) => {
+      slides.push({
+        id: `p${i}`,
+        label: chunks.length > 1 ? `지문 ${i + 1}` : '지문',
+        kind: 'passage',
+        text: txt
+      });
+    });
+  }
+  slides.push({ id: 'q', label: '문제', kind: 'question' });
+  if (lmState.showSolution) {
+    slides.push({ id: 'sol', label: '정답·해설', kind: 'solution' });
+  }
+  return slides;
 }
 
 function _lmGetBaseQKey(q, idx) {
@@ -145,6 +204,7 @@ function openLectureModeDirect(wbObj, startIndex = 0) {
   lmState.workbook = wbObj;
   lmState.idx = Math.max(0, Math.min(startIndex, wbObj.questions.length - 1));
   lmState.viewMode = 'question';
+  lmState.slideIdx = 0;
   lmState.showSolution = false;
   lmState.hideChoices = false;
   lmState.shapeMenuOpen = false;
@@ -217,8 +277,16 @@ function _lmHandleKeydown(e) {
     lmRedo();
     return;
   }
-  if (e.key === 'ArrowLeft') { e.preventDefault(); lmGo(lmState.idx - 1); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); lmGo(lmState.idx + 1); }
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    if (lmState.layoutMode === 'slide' && lmState.viewMode === 'question') lmSlidePrev();
+    else lmGo(lmState.idx - 1);
+  }
+  else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    if (lmState.layoutMode === 'slide' && lmState.viewMode === 'question') lmSlideNext();
+    else lmGo(lmState.idx + 1);
+  }
   else if (e.key.toLowerCase() === 's') { lmToggleSolution(); }
   else if (e.key.toLowerCase() === 'c') { lmToggleConceptView(); }
   else if (e.key.toLowerCase() === 'b') { lmToggleChalkboard(); }
@@ -236,17 +304,71 @@ function _lmHandleKeydown(e) {
 // ==========================================
 // 상태 조작 액션
 // ==========================================
-function lmGo(nextIdx) {
+function lmGo(nextIdx, startAtLastSlide = false) {
   const total = lmState.workbook.questions.length;
   if (nextIdx < 0 || nextIdx >= total) return;
   lmState.idx = nextIdx;
   lmState.viewMode = 'question';
+  if (startAtLastSlide && lmState.layoutMode === 'slide') {
+    const slides = _lmBuildSlides(lmState.workbook.questions[nextIdx]);
+    lmState.slideIdx = Math.max(0, slides.length - 1);
+  } else {
+    lmState.slideIdx = 0;
+  }
   lmState.extraSpace = 260;
   lmState.shapeMenuOpen = false;
   lmState.settingsOpen = false;
   renderLectureMode();
   const sw = document.getElementById('lmStageWrap');
   if (sw) sw.scrollTop = 0;
+}
+
+function lmSetLayoutMode(mode) {
+  if (mode !== 'slide' && mode !== 'scroll') return;
+  lmState.layoutMode = mode;
+  lmState.slideIdx = 0;
+  lmState.shapeMenuOpen = false;
+  lmState.settingsOpen = false;
+  renderLectureMode();
+  const sw = document.getElementById('lmStageWrap');
+  if (sw) sw.scrollTop = 0;
+}
+
+function lmToggleFontStyle() {
+  lmState.fontStyle = lmState.fontStyle === 'serif' ? 'gothic' : 'serif';
+  renderLectureMode();
+}
+
+function lmGoSlide(sIdx) {
+  const q = lmState.workbook?.questions[lmState.idx];
+  if (!q) return;
+  const slides = _lmBuildSlides(q);
+  if (sIdx < 0 || sIdx >= slides.length) return;
+  lmState.slideIdx = sIdx;
+  lmState.shapeMenuOpen = false;
+  lmState.settingsOpen = false;
+  renderLectureMode();
+}
+
+function lmSlideNext() {
+  const q = lmState.workbook?.questions[lmState.idx];
+  if (!q) return;
+  const slides = _lmBuildSlides(q);
+  if (lmState.slideIdx < slides.length - 1) {
+    lmState.slideIdx++;
+    renderLectureMode();
+  } else if (lmState.idx < lmState.workbook.questions.length - 1) {
+    lmGo(lmState.idx + 1, false);
+  }
+}
+
+function lmSlidePrev() {
+  if (lmState.slideIdx > 0) {
+    lmState.slideIdx--;
+    renderLectureMode();
+  } else if (lmState.idx > 0) {
+    lmGo(lmState.idx - 1, true);
+  }
 }
 
 function lmOpenConceptView() {
@@ -279,6 +401,18 @@ function lmToggleSidebar() {
 
 function lmToggleSolution() {
   lmState.showSolution = !lmState.showSolution;
+  if (lmState.layoutMode === 'slide' && lmState.viewMode === 'question') {
+    const q = lmState.workbook?.questions[lmState.idx];
+    if (q) {
+      const slides = _lmBuildSlides(q);
+      if (lmState.showSolution) {
+        lmState.slideIdx = slides.length - 1;
+      } else {
+        const qIdx = slides.findIndex(s => s.kind === 'question');
+        lmState.slideIdx = qIdx >= 0 ? qIdx : 0;
+      }
+    }
+  }
   renderLectureMode();
 }
 
@@ -453,7 +587,7 @@ function renderLectureMode() {
     overlay.id = 'qbLectureOverlay';
     document.body.appendChild(overlay);
   }
-  overlay.className = `lm-overlay ${lmState.chalkboard ? 'lm-chalkboard' : ''}`;
+  overlay.className = `lm-overlay ${lmState.chalkboard ? 'lm-chalkboard' : ''} ${lmState.fontStyle === 'serif' ? 'lm-font-serif' : ''}`;
 
   const wb = lmState.workbook;
   const qs = wb.questions;
@@ -461,11 +595,15 @@ function renderLectureMode() {
   const total = qs.length;
   const scale = lmState.fontScale / 100;
   const isChalk = lmState.chalkboard;
+  const isSlide = lmState.layoutMode === 'slide' && lmState.viewMode === 'question';
+  const slides = isSlide ? _lmBuildSlides(q) : [];
+  if (isSlide && lmState.slideIdx >= slides.length) lmState.slideIdx = Math.max(0, slides.length - 1);
+  const curSlide = isSlide ? slides[lmState.slideIdx] : null;
 
   const sidebarItems = qs.map((item, i) => {
     const active = i === lmState.idx;
     const baseKey = _lmGetBaseQKey(item, i);
-    const hasInk = (_lmGetBucket(baseKey).strokes.length > 0) || (_lmGetBucket(`${baseKey}__concept`).strokes.length > 0);
+    const hasInk = Object.keys(lmState.strokesByQ).some(k => (k === baseKey || k.startsWith(`${baseKey}__`)) && lmState.strokesByQ[k].strokes.length > 0);
     const shortStem = String(item.stem || '').replace(/\s+/g, ' ').slice(0, 42);
     return `
       <button onclick="lmGo(${i})" class="w-full text-left p-3 rounded-xl border transition relative ${
@@ -531,13 +669,16 @@ function renderLectureMode() {
 
       <!-- 중앙 빠른 컨트롤 -->
       <div class="hidden md:flex items-center gap-1.5">
-        <button onclick="lmGo(${lmState.idx - 1})" ${lmState.idx === 0 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border text-xs font-bold transition disabled:opacity-35 ${isChalk ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}">◀ 이전</button>
-        <button onclick="lmGo(${lmState.idx + 1})" ${lmState.idx === total - 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border text-xs font-bold transition disabled:opacity-35 ${isChalk ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}">다음 ▶</button>
-        <span class="w-px h-4 mx-1 ${isChalk ? 'bg-slate-700' : 'bg-slate-200'}"></span>
+        <div class="inline-flex p-0.5 rounded-lg border ${isChalk ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-100'}" title="화면 보기 방식 전환">
+          <button type="button" onclick="lmSetLayoutMode('slide')" class="px-2 py-1 rounded-md text-[11px] font-extrabold transition ${lmState.layoutMode === 'slide' ? (isChalk ? 'bg-[#00B0E1] text-slate-950' : 'bg-[#1A365D] text-white shadow-xs') : (isChalk ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800')}">▣ 화면맞춤</button>
+          <button type="button" onclick="lmSetLayoutMode('scroll')" class="px-2 py-1 rounded-md text-[11px] font-extrabold transition ${lmState.layoutMode === 'scroll' ? (isChalk ? 'bg-[#00B0E1] text-slate-950' : 'bg-[#1A365D] text-white shadow-xs') : (isChalk ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800')}">↕ 스크롤</button>
+        </div>
+        <button type="button" onclick="lmToggleFontStyle()" class="px-2.5 py-1 rounded-lg border text-[11px] font-extrabold transition ${lmState.fontStyle === 'serif' ? (isChalk ? 'border-amber-400 text-amber-300 bg-amber-950/40' : 'border-[#1A365D] text-[#1A365D] bg-slate-100') : (isChalk ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50')}" title="글씨체 전환 (고딕 / 명조)">가 ${lmState.fontStyle === 'serif' ? '명조' : '고딕'}</button>
+        <span class="w-px h-4 mx-0.5 ${isChalk ? 'bg-slate-700' : 'bg-slate-200'}"></span>
         <button onclick="lmScaleFont(-10)" class="px-2 py-1 rounded-lg border text-xs font-bold ${isChalk ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}">A-</button>
-        <span class="text-[11px] font-bold w-10 text-center opacity-75">${lmState.fontScale}%</span>
+        <span class="text-[11px] font-bold w-9 text-center opacity-75">${lmState.fontScale}%</span>
         <button onclick="lmScaleFont(10)" class="px-2 py-1 rounded-lg border text-xs font-bold ${isChalk ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}">A+</button>
-        <button onclick="lmToggleHideChoices()" class="ml-1 px-2.5 py-1 rounded-lg border text-xs font-bold transition ${
+        <button onclick="lmToggleHideChoices()" class="ml-0.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition ${
           lmState.hideChoices
             ? 'bg-amber-500 text-white border-amber-500'
             : (isChalk ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50')
@@ -570,7 +711,81 @@ function renderLectureMode() {
           <div class="flex-1 overflow-y-auto p-3 space-y-2">${sidebarItems}</div>
         </aside>` : ''}
 
-      <main id="lmStageWrap" class="lm-stage-wrap p-4 sm:p-6 lg:p-8">
+      <main id="lmStageWrap" class="lm-stage-wrap ${isSlide ? 'lm-mode-slide' : 'p-4 sm:p-6 lg:p-8'}">
+        ${isSlide ? `
+        <div class="lm-slide-shell">
+          ${!lmState.sidebarOpen ? `
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button onclick="lmToggleSidebar()" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isChalk ? 'bg-amber-500 text-slate-950 hover:bg-amber-400' : 'bg-[#1A365D] text-white hover:bg-slate-800'}">▶ 문항 목록</button>
+              <span class="text-xs font-bold opacity-75 ml-1">${lmState.idx + 1} / ${total}번 · ${_lmEscape(curSlide.label)}</span>
+            </div>` : ''}
+
+          <div id="lmPaper" class="lm-paper lm-slide-paper p-5 sm:p-7">
+            <canvas id="lmDrawCanvas" class="lm-draw-canvas lm-passive"></canvas>
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b shrink-0 ${isChalk ? 'border-slate-700' : 'border-slate-200'}">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-lg sm:text-xl font-black ${isChalk ? 'text-[#38bdf8]' : 'text-[#1A365D]'}">${String(lmState.idx + 1).padStart(2, '0')}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${isChalk ? 'bg-sky-900/60 text-sky-300' : 'bg-[#E8F9FD] text-[#0095C2]'}">${_lmEscape(curSlide.label)}</span>
+                ${q.unit ? `<span class="hidden sm:inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold ${isChalk ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}">${_lmEscape(q.unit)}</span>` : ''}
+                ${_lmLevelBadge(q.level)}
+              </div>
+              <div class="relative z-30 flex items-center gap-1.5">
+                ${(typeof isAdminUser === 'function' && isAdminUser()) ? `
+                  <button onclick="openQBankQuestionEditor(lmState.workbook.questions[lmState.idx], { source: 'lecture' })" class="px-2.5 py-1 rounded-lg border text-[11px] font-extrabold transition ${isChalk ? 'bg-slate-800 border-sky-500/60 text-sky-300 hover:bg-slate-700' : 'bg-white border-slate-300 text-[#1A365D] hover:bg-slate-50'}">✏️ 수정</button>` : ''}
+                <button onclick="lmToggleSolution()" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${
+                  lmState.showSolution
+                    ? (isChalk ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-white')
+                    : (isChalk ? 'bg-[#00B0E1] text-slate-950' : 'bg-[#00B0E1] text-white hover:bg-[#0095C2]')
+                }">${lmState.showSolution ? '해설 닫기' : '정답·해설'}</button>
+                <button onclick="lmOpenConceptView()" class="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-black shadow-sm transition">🔥 핵심 개념</button>
+              </div>
+            </div>
+
+            <div class="lm-slide-body">
+              ${curSlide.kind === 'passage' ? `
+                <div class="lm-passage-box h-full p-5 sm:p-7 rounded-2xl border border-slate-200 bg-slate-50 leading-loose text-slate-800" style="font-size:${(1.06 * scale).toFixed(2)}rem;">
+                  ${_lmFormatMultiline(curSlide.text)}
+                </div>
+              ` : curSlide.kind === 'solution' ? `
+                <div class="space-y-3">
+                  <div class="lm-sol-card rounded-2xl border border-teal-200 bg-teal-50/70 p-5 sm:p-6">
+                    <div class="flex flex-wrap items-center gap-2 mb-3">
+                      <span class="px-3 py-1 rounded-full bg-teal-600 text-white text-xs font-extrabold">정답</span>
+                      <span class="text-lg font-black ${isChalk ? 'text-teal-300' : 'text-teal-800'}" style="font-size:${(1.12 * scale).toFixed(2)}rem;">${_lmEscape(q.answer || '해설 참조')}</span>
+                    </div>
+                    <div class="text-xs font-extrabold ${isChalk ? 'text-sky-300' : 'text-[#1A365D]'} mb-1.5">해설</div>
+                    <div class="leading-loose ${isChalk ? 'text-slate-100' : 'text-slate-800'}" style="font-size:${(1.02 * scale).toFixed(2)}rem;">${_lmFormatMultiline(q.explanation || '상세 해설이 등록되어 있습니다.')}</div>
+                  </div>
+                  ${q.avoidTip ? `
+                    <div class="lm-avoid-card rounded-2xl border border-amber-200 bg-amber-50/80 p-4 sm:p-5">
+                      <div class="text-xs font-extrabold ${isChalk ? 'text-amber-300' : 'text-amber-800'} mb-1">⚠️ 오답 피하기</div>
+                      <div class="leading-relaxed ${isChalk ? 'text-amber-100' : 'text-amber-950'}" style="font-size:${(0.96 * scale).toFixed(2)}rem;">${_lmFormatMultiline(q.avoidTip)}</div>
+                    </div>` : ''}
+                </div>
+              ` : `
+                <div>
+                  <div class="font-bold leading-loose ${isChalk ? 'text-white' : 'text-slate-900'}" style="font-size:${(1.14 * scale).toFixed(2)}rem;">
+                    ${_lmFormatMultiline(q.stem)}
+                  </div>
+                  ${q.image_url ? `
+                    <div class="my-5 flex justify-center">
+                      <img src="${_lmEscape(q.image_url)}" alt="문항 자료 그림" class="max-w-full max-h-[290px] object-contain rounded-xl ${isChalk && lmState.invertFigsInChalk ? 'lm-fig-invert' : 'bg-white p-1'}">
+                    </div>` : ''}
+                  ${choicesHtml}
+                </div>
+              `}
+            </div>
+          </div>
+
+          <div class="lm-slide-nav">
+            <button type="button" onclick="lmSlidePrev()" ${lmState.idx === 0 && lmState.slideIdx === 0 ? 'disabled' : ''} class="px-4 py-2 rounded-xl border text-xs sm:text-sm font-extrabold transition disabled:opacity-35 ${isChalk ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'}">◀ 이전</button>
+            <div class="lm-slide-chips">
+              ${slides.map((s, si) => `<button type="button" onclick="lmGoSlide(${si})" class="lm-slide-chip ${si === lmState.slideIdx ? 'active' : ''}">${_lmEscape(s.label)}</button>`).join('')}
+            </div>
+            <button type="button" onclick="lmSlideNext()" ${lmState.idx === total - 1 && lmState.slideIdx === slides.length - 1 ? 'disabled' : ''} class="px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition disabled:opacity-35 ${isChalk ? 'bg-[#00B0E1] text-slate-950 hover:bg-sky-300' : 'bg-[#1A365D] text-white hover:bg-slate-800'}">다음 ▶</button>
+          </div>
+        </div>
+        ` : `
         <div class="max-w-4xl mx-auto">
           <!-- 상단 접힘 시 빠른 이동 바 -->
           ${!lmState.sidebarOpen ? `
@@ -719,6 +934,7 @@ function renderLectureMode() {
             `}
           </div>
         </div>
+        `}
       </main>
     </div>
   `;
