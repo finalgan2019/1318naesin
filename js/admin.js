@@ -91,7 +91,11 @@ function renderAdminPage() {
             <button type="button" onclick="adminSwitchTab('products')" class="px-3.5 py-2 rounded-lg text-xs font-extrabold transition ${activeTab === 'products' ? 'bg-[#1A365D] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">📦 마켓 자료 관리 (${items.length})</button>
             <button type="button" onclick="adminSwitchTab('qbank')" class="px-3.5 py-2 rounded-lg text-xs font-extrabold transition ${activeTab === 'qbank' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">📝 문제은행 문항 관리</button>
           </div>
-          ${activeTab === 'products' ? `<button onclick="adminOpenForm(null)" class="px-4 py-2.5 bg-[#1A365D] text-white rounded-xl text-sm font-bold hover:bg-slate-800">+ 새 자료 등록</button>` : ''}
+          ${activeTab === 'products' ? `
+            <input id="adminBatchJsonInput" type="file" accept=".json,application/json" class="hidden" onchange="adminImportBatchJson(this)">
+            <button type="button" onclick="document.getElementById('adminBatchJsonInput').click()" class="px-3.5 py-2.5 bg-teal-600 text-white rounded-xl text-xs sm:text-sm font-bold hover:bg-teal-700 transition">📥 JSON 일괄 등록</button>
+            <button onclick="adminOpenForm(null)" class="px-4 py-2.5 bg-[#1A365D] text-white rounded-xl text-sm font-bold hover:bg-slate-800">+ 새 자료 등록</button>
+          ` : ''}
         </div>
       </div>
 
@@ -826,6 +830,67 @@ function adminToggleSelectAll(checked) {
     (catalogState.dbProducts || []).forEach(p => adminState.selectedIds.add(p.id));
   }
   renderApp();
+}
+
+async function adminImportBatchJson(input) {
+  const f = input && input.files && input.files[0];
+  if (!f) return;
+  if (!isAdminUser() || !authState.client || adminState.busy) {
+    if (input) input.value = '';
+    return;
+  }
+  adminState.busy = true;
+  const client = authState.client;
+  try {
+    const raw = await f.text();
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list) || !list.length) {
+      throw new Error('올바른 자료 배열 JSON 파일이 아닙니다.');
+    }
+    let ok = 0;
+    const errs = [];
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i] || {};
+      const row = entry.product ? { ...entry.product } : null;
+      if (!row || !row.id || !row.title) {
+        errs.push(`항목 ${i + 1}: id 또는 title 누락`);
+        continue;
+      }
+      adminUpdateBanner(`일괄 등록 중... (${i + 1}/${list.length}) ${row.title}`, 'info');
+      let pRes = await client.from('products').upsert(row, { onConflict: 'id' });
+      if (pRes.error && /semester|unit/i.test(pRes.error.message || '')) {
+        delete row.semester;
+        delete row.unit;
+        pRes = await client.from('products').upsert(row, { onConflict: 'id' });
+      }
+      if (pRes.error) {
+        errs.push(`${row.id}: ${pRes.error.message}`);
+        continue;
+      }
+      if (entry.file && entry.file.product_id && entry.file.file_path) {
+        const fRes = await client.from('product_files').upsert(entry.file, { onConflict: 'product_id' });
+        if (fRes.error) {
+          errs.push(`${row.id} (파일연결): ${fRes.error.message}`);
+          continue;
+        }
+      }
+      ok++;
+    }
+    const summary = errs.length
+      ? `일괄 등록 완료: 성공 ${ok}건 / 실패 ${errs.length}건 (${errs[0]})`
+      : `일괄 등록 완료: 총 ${ok}건이 성공적으로 등록·공개되었습니다!`;
+    adminSetMessage(summary, errs.length ? 'error' : 'success');
+    if (typeof showToast === 'function') showToast(summary, errs.length ? 'error' : 'success');
+    await adminLoadFiles(true);
+    await loadCatalog();
+  } catch (err) {
+    const em = 'JSON 일괄 등록 실패: ' + (err && err.message ? err.message : err);
+    adminUpdateBanner(em, 'error');
+    if (typeof showToast === 'function') showToast(em, 'error');
+  } finally {
+    adminState.busy = false;
+    if (input) input.value = '';
+  }
 }
 
 async function adminBulkPublish(publish, onlySelected) {
