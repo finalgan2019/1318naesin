@@ -156,3 +156,37 @@ async function downloadPurchased(productId) {
     showToast('다운로드에 실패했습니다: ' + (e.message || e), 'error');
   }
 }
+
+async function downloadFreeProduct(productId, event) {
+  if (event && event.stopPropagation) event.stopPropagation();
+  const prod = (typeof MOCK_PRODUCTS !== 'undefined' ? MOCK_PRODUCTS : []).find(p => p.id === productId);
+  if (!prod || Number(prod.price) !== 0) {
+    if (typeof showToast === 'function') showToast('무료 다운로드 대상 자료가 아닙니다.', 'info');
+    return;
+  }
+  const baseUrl = (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.SUPABASE_URL)
+    ? APP_CONFIG.SUPABASE_URL
+    : 'https://gtdvttznvvgapoaksfyu.supabase.co';
+  const fileUrl = `${baseUrl}/storage/v1/object/public/previews/free_exams/${encodeURIComponent(productId)}.pdf`;
+  const safeTitle = String(prod.title || productId).replace(/[\\/:*?"<>|]+/g, '').trim();
+  const fileName = `${safeTitle}.pdf`;
+
+  try {
+    if (typeof showToast === 'function') showToast('무료 기출 PDF 다운로드를 준비 중입니다...', 'info');
+    const res = await fetch(fileUrl);
+    if (!res.ok) throw new Error('파일을 불러오지 못했습니다 (' + res.status + ')');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    if (typeof showToast === 'function') showToast(`무료 다운로드 시작: ${fileName}`, 'success');
+  } catch (e) {
+    console.error('무료 PDF 다운로드 실패:', e.message || e);
+    if (typeof showToast === 'function') showToast('다운로드 실패: ' + (e.message || e), 'error');
+  }
+}

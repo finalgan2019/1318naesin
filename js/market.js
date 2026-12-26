@@ -22,7 +22,7 @@ const MARKET_CONFIG = {
     grades: ['중1', '중2', '중3', '알기 쉬운 중등문법', '고1', '고2', '고3', '알기 쉬운 고등문법'],
     naesin: {
       grades: ['고1', '고2', '고3'],
-      publishers: ['비상교육', '천재교육', '미래엔', '지학사', '창비', '해냄에듀', '동아출판', '좋은책신사고', '금성출판사'],
+      publishers: ['비상(강호영)', '비상(박영민)', '미래엔(신유식)', '동아(최두호)', '창비', '천재(김수학)', '천재(김종철)', '해냄에듀', '지학사'],
       region: true,
       school: true
     },
@@ -314,7 +314,10 @@ function mkItems(opt) {
   if (opt.gSem) out = out.filter(p => p.semester === opt.gSem || (!p.semester && (p.tags || []).includes(opt.gSem)));
   if (opt.gUnit) out = out.filter(p => p.unit === opt.gUnit || (!p.unit && (p.tags || []).includes(opt.gUnit)));
   if (opt.nGrade) out = out.filter(p => p.grade === opt.nGrade);
-  if (opt.nPub) out = out.filter(p => p.publisher === opt.nPub);
+  if (opt.nPub) {
+    const basePub = opt.nPub.replace(/교육|출판사?|\([^)]*\)/g, '').trim();
+    out = out.filter(p => p.publisher === opt.nPub || (p.publisher || '').startsWith(basePub));
+  }
   if (opt.nRegion) out = out.filter(p => p.region === opt.nRegion);
   if (opt.nSchool && opt.nSchool.trim()) {
     const q = opt.nSchool.trim().replace(/\s/g, '');

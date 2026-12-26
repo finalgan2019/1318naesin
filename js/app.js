@@ -787,12 +787,13 @@ function renderRankRow(item, rank, theme) {
       </div>
       <div class="flex items-center gap-2.5 shrink-0">
         <div class="text-right hidden sm:block">
-          ${discountRate > 0 ? `<div class="text-[10px] font-extrabold text-[#F65C5C] leading-none mb-0.5">${discountRate}% OFF</div>` : ''}
-          <div class="text-[13px] font-black text-[#222222]">${Number(item.price || 0).toLocaleString()}원</div>
+          ${Number(item.price) === 0
+            ? `<div class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-black">무료</div>`
+            : `${discountRate > 0 ? `<div class="text-[10px] font-extrabold text-[#F65C5C] leading-none mb-0.5">${discountRate}% OFF</div>` : ''}<div class="text-[13px] font-black text-[#222222]">${Number(item.price || 0).toLocaleString()}원</div>`}
         </div>
-        <button onclick="addToCart('${item.id}', event)" title="장바구니 담기" class="w-8 h-8 rounded-full bg-[#F4F6F8] hover:bg-[#E8F9FD] text-[#515B5E] hover:text-[#00B0E1] flex items-center justify-center transition">
-          <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
-        </button>
+        ${Number(item.price) === 0
+          ? `<button onclick="downloadFreeProduct('${item.id}', event)" title="무료 PDF 바로 받기" class="w-8 h-8 rounded-full bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white flex items-center justify-center transition"><i data-lucide="download" class="w-3.5 h-3.5"></i></button>`
+          : `<button onclick="addToCart('${item.id}', event)" title="장바구니 담기" class="w-8 h-8 rounded-full bg-[#F4F6F8] hover:bg-[#E8F9FD] text-[#515B5E] hover:text-[#00B0E1] flex items-center justify-center transition"><i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i></button>`}
       </div>
     </div>
   `;
@@ -965,13 +966,18 @@ function renderTopProductCard(item, rank) {
             <span class="text-[#98A3A7]">다운 ${Number(item.downloads || 0).toLocaleString()}</span>
           </div>
           <div class="flex items-center justify-between">
-            <div class="flex items-baseline gap-1">
-              ${discountRate > 0 ? `<span class="text-[#F65C5C] font-black text-xs">${discountRate}%</span>` : ''}
-              <span class="text-[15px] font-black text-[#222222]">${Number(item.price || 0).toLocaleString()}원</span>
-            </div>
-            <button onclick="addToCart('${item.id}', event)" title="장바구니 담기" class="w-8 h-8 rounded-full bg-[#F4F6F8] hover:bg-[#E8F9FD] text-[#515B5E] hover:text-[#00B0E1] flex items-center justify-center transition">
-              <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
-            </button>
+            ${Number(item.price) === 0
+              ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black">무료 (0원)</span>
+                 <button onclick="downloadFreeProduct('${item.id}', event)" title="무료 PDF 바로 받기" class="w-8 h-8 rounded-full bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white flex items-center justify-center transition">
+                   <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                 </button>`
+              : `<div class="flex items-baseline gap-1">
+                   ${discountRate > 0 ? `<span class="text-[#F65C5C] font-black text-xs">${discountRate}%</span>` : ''}
+                   <span class="text-[15px] font-black text-[#222222]">${Number(item.price || 0).toLocaleString()}원</span>
+                 </div>
+                 <button onclick="addToCart('${item.id}', event)" title="장바구니 담기" class="w-8 h-8 rounded-full bg-[#F4F6F8] hover:bg-[#E8F9FD] text-[#515B5E] hover:text-[#00B0E1] flex items-center justify-center transition">
+                   <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
+                 </button>`}
           </div>
         </div>
       </div>
@@ -1371,7 +1377,10 @@ function renderMarketPage() {
 
 // 마켓 상품 카드
 function renderMarketProductCard(item) {
-  const discountRate = Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100);
+  const isFree = Number(item.price) === 0;
+  const discountRate = (!isFree && item.originalPrice > item.price && item.originalPrice > 0)
+    ? Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100)
+    : 0;
 
   return `
     <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-xl transition-all duration-300 hover:-translate-y-1 flex flex-col group">
@@ -1424,13 +1433,18 @@ function renderMarketProductCard(item) {
           </div>
 
           <div class="flex items-baseline justify-between">
-            <div class="flex items-baseline gap-1.5">
-              ${discountRate > 0 ? `<span class="text-red-500 font-black text-sm">${discountRate}%</span>` : ''}
-              <span class="text-base font-black text-slate-900">${item.price.toLocaleString()}원</span>
-            </div>
-            <button onclick="addToCart('${item.id}', event)" title="장바구니 담기" class="p-2 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-600 transition">
-              <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
-            </button>
+            ${isFree
+              ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black">무료 (0원)</span>
+                 <button onclick="downloadFreeProduct('${item.id}', event)" title="무료 PDF 바로 받기" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition">
+                   <i data-lucide="download" class="w-3 h-3"></i> 바로 받기
+                 </button>`
+              : `<div class="flex items-baseline gap-1.5">
+                   ${discountRate > 0 ? `<span class="text-red-500 font-black text-sm">${discountRate}%</span>` : ''}
+                   <span class="text-base font-black text-slate-900">${item.price.toLocaleString()}원</span>
+                 </div>
+                 <button onclick="addToCart('${item.id}', event)" title="장바구니 담기" class="p-2 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-600 transition">
+                   <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
+                 </button>`}
           </div>
         </div>
 
@@ -1475,7 +1489,10 @@ function renderProductDetailPage() {
     ? { id: 'author_db', name: prod.authorName, badge: '공식 자료', role: '1318내신닷컴', intro: '1318내신닷컴이 직접 제작·검수한 자료입니다.', avatar: 'data:image/svg+xml;utf8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Crect width=%2248%22 height=%2248%22 rx=%2224%22 fill=%22%231A365D%22/%3E%3Ctext x=%2224%22 y=%2230%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22%3E1318%3C/text%3E%3C/svg%3E' }
     : (MOCK_AUTHORS.find(a => a.id === prod.authorId) || MOCK_AUTHORS[0]);
   const reviews = MOCK_REVIEWS.filter(r => r.productId === prod.id);
-  const discountRate = Math.round(((prod.originalPrice - prod.price) / prod.originalPrice) * 100);
+  const isFree = Number(prod.price) === 0;
+  const discountRate = (!isFree && prod.originalPrice > prod.price && prod.originalPrice > 0)
+    ? Math.round(((prod.originalPrice - prod.price) / prod.originalPrice) * 100)
+    : 0;
 
   const samplePageData = prod.samplePreview.find(s => s.page === appState.previewCurrentPage) || prod.samplePreview[0];
 
@@ -1628,27 +1645,44 @@ function renderProductDetailPage() {
 
             <!-- Pricing Section -->
             <div class="pt-2 border-t border-slate-100">
-              <div class="flex items-center gap-2 text-xs text-slate-400 line-through">
-                정상가 ${prod.originalPrice.toLocaleString()}원
-              </div>
-              <div class="flex items-baseline gap-2 mt-1">
-                <span class="text-2xl font-black text-red-500">${discountRate}%</span>
-                <span class="text-3xl font-black text-slate-900">${prod.price.toLocaleString()}</span>
-                <span class="text-lg font-bold text-slate-800">원</span>
-              </div>
+              ${isFree ? `
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black">무료 기출 공개 자료</span>
+                  <span class="text-2xl font-black text-emerald-700">0원 (무료)</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-1.5">결제 없이 누구나 바로 고화질 PDF(시험지 + 정밀 해설)를 내려받을 수 있습니다.</p>
+              ` : `
+                <div class="flex items-center gap-2 text-xs text-slate-400 line-through">
+                  정상가 ${prod.originalPrice.toLocaleString()}원
+                </div>
+                <div class="flex items-baseline gap-2 mt-1">
+                  <span class="text-2xl font-black text-red-500">${discountRate}%</span>
+                  <span class="text-3xl font-black text-slate-900">${prod.price.toLocaleString()}</span>
+                  <span class="text-lg font-bold text-slate-800">원</span>
+                </div>
+              `}
             </div>
 
             <!-- Action Buttons -->
-            <div class="grid grid-cols-2 gap-3 pt-2">
-              <button onclick="addToCart('${prod.id}')" class="w-full py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl transition text-sm flex items-center justify-center gap-1.5 border border-slate-200">
-                <i data-lucide="shopping-cart" class="w-4 h-4"></i>
-                장바구니 담기
-              </button>
-              <button onclick="buyNow('${prod.id}')" class="w-full py-3.5 bg-[#1A365D] hover:bg-[#132a4a] text-white font-extrabold rounded-xl transition text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-blue-950/20">
-                <i data-lucide="zap" class="w-4 h-4 text-teal-300"></i>
-                바로 구매하기
-              </button>
-            </div>
+            ${isFree ? `
+              <div class="pt-2">
+                <button onclick="downloadFreeProduct('${prod.id}', event)" class="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl transition text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/15">
+                  <i data-lucide="download" class="w-4 h-4"></i>
+                  무료 기출 PDF 바로 다운로드 (${prod.pages}p)
+                </button>
+              </div>
+            ` : `
+              <div class="grid grid-cols-2 gap-3 pt-2">
+                <button onclick="addToCart('${prod.id}')" class="w-full py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl transition text-sm flex items-center justify-center gap-1.5 border border-slate-200">
+                  <i data-lucide="shopping-cart" class="w-4 h-4"></i>
+                  장바구니 담기
+                </button>
+                <button onclick="buyNow('${prod.id}')" class="w-full py-3.5 bg-[#1A365D] hover:bg-[#132a4a] text-white font-extrabold rounded-xl transition text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-blue-950/20">
+                  <i data-lucide="zap" class="w-4 h-4 text-teal-300"></i>
+                  바로 구매하기
+                </button>
+              </div>
+            `}
 
             <!-- Legal / Trust Notice -->
             <div class="flex items-center gap-2 text-[11px] text-slate-500 justify-center pt-1">
