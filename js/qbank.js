@@ -874,69 +874,269 @@ function qbToggleLevel(lv) {
   renderQuestionBank();
 }
 
-async function qbGoToStep2() {
-  const all = await _qbFetchSubjectQuestions(qbState.subject);
-  let pool = _qbGetMatchingPool(qbState.subject);
-  if (!pool.length) pool = [...all];
+function _qbIsTwinQuestion(q) {
+  return !!(q && (q.source_type === '쌍둥이변형' || Number(q.twin_index) > 0));
+}
 
-  if (qbState.sortMode === 'random') {
-    pool = [...pool].sort(() => Math.random() - 0.5);
-  } else if (qbState.sortMode === 'level') {
-    const order = { '하': 1, '중': 2, '중상': 3, '상': 4 };
-    pool = [...pool].sort((a, b) => (order[a.level] || 2) - (order[b.level] || 2));
-  } else {
-    // 단원 + 학교 균등 분배 (단일 학교 쏠림 방지)
-    const buckets = {};
-    pool.forEach(q => {
-      const k = q.unit || '기타';
-      (buckets[k] = buckets[k] || []).push(q);
+function _qbPickDistinctByRoot(items, preferTwin = false) {
+  const byRoot = new Map();
+  for (const q of items) {
+    const rootId = q.parent_question_id || q.id;
+    if (!byRoot.has(rootId)) {
+      byRoot.set(rootId, q);
+      continue;
+    }
+    const cur = byRoot.get(rootId);
+    const curIsTwin = _qbIsTwinQuestion(cur);
+    const qIsTwin = _qbIsTwinQuestion(q);
+    if (preferTwin) {
+      if (!curIsTwin && qIsTwin) byRoot.set(rootId, q);
+    } else {
+      if (curIsTwin && !qIsTwin) byRoot.set(rootId, q);
+    }
+  }
+  return Array.from(byRoot.values()).sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
+}
+
+function _qbAvgLevelScore(items) {
+  const order = { '하': 1, '중': 2, '중상': 3, '상': 4 };
+  if (!items || !items.length) return 2;
+  let sum = 0;
+  for (const q of items) sum += (order[q.level] || 2);
+  return sum / items.length;
+}
+
+function _qbBuildPassageBlocks(pool, targetCount, sortMode) {
+  const preferTwin = qbState.sourceTypeFilter === '쌍둥이변형';
+  const passageMap = new Map();
+  const soloRaw = [];
+
+  for (const q of pool) {
+    const pText = String(q.passage || '').trim();
+    if (pText) {
+      if (!passageMap.has(pText)) passageMap.set(pText, []);
+      passageMap.get(pText).push(q);
+    } else {
+      soloRaw.push(q);
+    }
+  }
+
+  const blocks = [];
+  const overflowItems = [];
+
+  for (const [pText, rawItems] of passageMap.entries()) {
+    const distinct = _qbPickDistinctByRoot(rawItems, preferTwin);
+    const maxPerSet = 6;
+    const setItems = distinct.slice(0, maxPerSet);
+    if (distinct.length > maxPerSet) overflowItems.push(...distinct.slice(maxPerSet));
+    const unitCounts = {};
+    for (const q of setItems) {
+      const u = q.unit || '기타';
+      unitCounts[u] = (unitCounts[u] || 0) + 1;
+    }
+    const primaryUnit = Object.entries(unitCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '기타';
+    blocks.push({
+      unit: primaryUnit,
+      school: setItems[0]?.school_name || '기타',
+      passageLen: pText.length,
+      avgLevel: _qbAvgLevelScore(setItems),
+      isPassageSet: true,
+      items: setItems
     });
-    const out = [];
-    const keys = Object.keys(buckets);
-    // 각 단원 내부도 학교명 기준으로 라운드로빈 정렬
-    keys.forEach(k => {
+  }
+
+  const distinctSolo = _qbPickDistinctByRoot(soloRaw, preferTwin);
+  const usedSoloIds = new Set(distinctSolo.map(q => q.id));
+  for (const q of distinctSolo) {
+    blocks.push({
+      unit: q.unit || '기타',
+      school: q.school_name || '기타',
+      passageLen: 0,
+      avgLevel: _qbAvgLevelScore([q]),
+      isPassageSet: false,
+      items: [q]
+    });
+  }
+  for (const q of soloRaw) {
+    if (!usedSoloIds.has(q.id)) overflowItems.push(q);
+  }
+
+  let orderedBlocks = [];
+  if (sortMode === 'random') {
+    orderedBlocks = [...blocks].sort(() => Math.random() - 0.5);
+  } else if (sortMode === 'level') {
+    orderedBlocks = [...blocks].sort((a, b) => a.avgLevel - b.avgLevel);
+  } else {
+    // 단원 균등 분배: 단원/학교별로 라운드로빈하되 지문 세트를 찢지 않고 통째로 배치
+    const unitBuckets = {};
+    for (const blk of blocks) {
+      (unitBuckets[blk.unit] = unitBuckets[blk.unit] || []).push(blk);
+    }
+    const unitKeys = Object.keys(unitBuckets);
+    for (const u of unitKeys) {
       const bySch = {};
-      buckets[k].forEach(q => {
-        const sc = q.school_name || '기타';
-        (bySch[sc] = bySch[sc] || []).push(q);
-      });
+      for (const blk of unitBuckets[u]) {
+        (bySch[blk.school] = bySch[blk.school] || []).push(blk);
+      }
+      // 학교 내부 우선순위: 2문항+ 적정길이 세트 -> 단독/소형 세트 -> 1문항 초대형 지문
+      const priority = (blk) => {
+        if (blk.isPassageSet && blk.items.length >= 2 && blk.passageLen <= 3800) return 0;
+        if (blk.isPassageSet && blk.items.length >= 2) return 1;
+        if (!blk.isPassageSet || blk.passageLen <= 1200) return 2;
+        return 3;
+      };
       const schKeys = Object.keys(bySch);
+      for (const sc of schKeys) {
+        bySch[sc].sort((a, b) => {
+          const pa = priority(a);
+          const pb = priority(b);
+          if (pa !== pb) return pa - pb;
+          if (a.isPassageSet && b.isPassageSet && b.items.length !== a.items.length) {
+            return b.items.length - a.items.length;
+          }
+          return a.passageLen - b.passageLen;
+        });
+      }
       const mixed = [];
       let sr = 0;
-      while (mixed.length < buckets[k].length && sr < 200) {
+      while (mixed.length < unitBuckets[u].length && sr < 500) {
         let addedS = false;
         for (const sc of schKeys) {
-          if (bySch[sc][sr]) { mixed.push(bySch[sc][sr]); addedS = true; }
+          if (bySch[sc][sr]) {
+            mixed.push(bySch[sc][sr]);
+            addedS = true;
+          }
         }
         if (!addedS) break;
         sr++;
       }
-      buckets[k] = mixed;
-    });
+      // 단원 내에서도 전체 우선순위(1문항 초대형 지문 후순위) 한 번 더 안정 정렬
+      unitBuckets[u] = mixed.sort((a, b) => priority(a) - priority(b));
+    }
+
     let round = 0;
-    while (out.length < pool.length && round < 400) {
+    while (orderedBlocks.length < blocks.length && round < 1000) {
       let added = false;
-      for (const k of keys) {
-        if (buckets[k][round]) {
-          out.push(buckets[k][round]);
+      for (const u of unitKeys) {
+        if (unitBuckets[u][round]) {
+          orderedBlocks.push(unitBuckets[u][round]);
           added = true;
         }
       }
       if (!added) break;
       round++;
     }
-    pool = out;
   }
 
+  // 목표 문항수(targetCount) 스마트 채우기: 남은 칸수보다 큰 긴 지문 세트는 건너뛰고 딱 맞는 세트/단독 문항 우선 탐색
+  const picked = [];
+  const pickedIds = new Set();
+  const skipped = [];
+  for (const blk of orderedBlocks) {
+    const rem = targetCount - picked.length;
+    if (rem <= 0) break;
+    if (blk.isPassageSet && blk.items.length > rem && blk.passageLen > 800) {
+      skipped.push(blk);
+      continue;
+    }
+    const take = blk.items.slice(0, rem);
+    for (const q of take) {
+      if (!pickedIds.has(q.id)) {
+        picked.push(q);
+        pickedIds.add(q.id);
+      }
+    }
+  }
+  if (picked.length < targetCount) {
+    for (const blk of skipped) {
+      const rem = targetCount - picked.length;
+      if (rem <= 0) break;
+      for (const q of blk.items) {
+        if (picked.length >= targetCount) break;
+        if (!pickedIds.has(q.id)) {
+          picked.push(q);
+          pickedIds.add(q.id);
+        }
+      }
+    }
+  }
+  if (picked.length < targetCount && overflowItems.length) {
+    for (const q of overflowItems) {
+      if (picked.length >= targetCount) break;
+      if (!pickedIds.has(q.id)) {
+        picked.push(q);
+        pickedIds.add(q.id);
+      }
+    }
+  }
+  if (picked.length < targetCount) {
+    for (const q of pool) {
+      if (picked.length >= targetCount) break;
+      if (!pickedIds.has(q.id)) {
+        picked.push(q);
+        pickedIds.add(q.id);
+      }
+    }
+  }
+  return picked;
+}
+
+function _qbGroupDraftIntoSets(questions) {
+  const groups = [];
+  const byPassage = new Map();
+  for (const q of (questions || [])) {
+    const pText = String(q.passage || '').trim();
+    if (pText) {
+      if (!byPassage.has(pText)) {
+        const arr = [];
+        byPassage.set(pText, arr);
+        groups.push(arr);
+      }
+      byPassage.get(pText).push(q);
+    } else {
+      groups.push([q]);
+    }
+  }
+  return groups;
+}
+
+async function qbGoToStep2() {
+  const all = await _qbFetchSubjectQuestions(qbState.subject);
+  let pool = _qbGetMatchingPool(qbState.subject);
+  if (!pool.length) pool = [...all];
+
   if (qbState.twinBundle > 0) {
-    const origins = pool.filter(q => !(q.source_type === '쌍둥이변형' || q.twin_index > 0));
+    const origins = pool.filter(q => !_qbIsTwinQuestion(q));
     const twinParentSet = new Set(all.filter(q => q.parent_question_id).map(q => q.parent_question_id));
-    const sortedOrigins = [...(origins.length ? origins : pool)].sort((a, b) => {
-      const ha = twinParentSet.has(a.id) ? 1 : 0;
-      const hb = twinParentSet.has(b.id) ? 1 : 0;
-      if (hb !== ha) return hb - ha;
-      return (b.exam_year || 0) - (a.exam_year || 0);
+    // 동일 지문을 공유하는 원문 문항끼리 묶어 인접 배치
+    const pGroups = new Map();
+    const orderedGroups = [];
+    for (const q of (origins.length ? origins : pool)) {
+      const pText = String(q.passage || '').trim();
+      if (pText) {
+        if (!pGroups.has(pText)) {
+          const g = { hasTwin: false, maxYear: 0, items: [] };
+          pGroups.set(pText, g);
+          orderedGroups.push(g);
+        }
+        const g = pGroups.get(pText);
+        if (twinParentSet.has(q.id)) g.hasTwin = true;
+        if ((q.exam_year || 0) > g.maxYear) g.maxYear = q.exam_year || 0;
+        g.items.push(q);
+      } else {
+        orderedGroups.push({
+          hasTwin: twinParentSet.has(q.id),
+          maxYear: q.exam_year || 0,
+          items: [q]
+        });
+      }
+    }
+    orderedGroups.sort((a, b) => {
+      if (b.hasTwin !== a.hasTwin) return (b.hasTwin ? 1 : 0) - (a.hasTwin ? 1 : 0);
+      return b.maxYear - a.maxYear;
     });
+    const sortedOrigins = orderedGroups.flatMap(g => g.items);
+
     const bundled = [];
     const seen = new Set();
     for (const orig of sortedOrigins) {
@@ -956,7 +1156,8 @@ async function qbGoToStep2() {
     }
     qbState.draftQuestions = bundled.map((q, i) => _qbNormalizeRow(q, i));
   } else {
-    qbState.draftQuestions = pool.slice(0, qbState.targetCount).map((q, i) => _qbNormalizeRow(q, i));
+    const picked = _qbBuildPassageBlocks(pool, qbState.targetCount, qbState.sortMode);
+    qbState.draftQuestions = picked.map((q, i) => _qbNormalizeRow(q, i));
   }
   qbState.activeQIdx = 0;
   qbState.candidateTab = 'twins';
@@ -1003,13 +1204,16 @@ function qbDeleteDraftQ(idx) {
 }
 
 function qbSortDraftByLevel() {
-  const order = { '하': 1, '중': 2, '중상': 3, '상': 4 };
-  qbState.draftQuestions.sort((a, b) => (order[a.level] || 2) - (order[b.level] || 2));
+  const groups = _qbGroupDraftIntoSets(qbState.draftQuestions);
+  groups.sort((a, b) => _qbAvgLevelScore(a) - _qbAvgLevelScore(b));
+  qbState.draftQuestions = groups.flat();
   renderQuestionBank();
 }
 
 function qbShuffleDraft() {
-  qbState.draftQuestions.sort(() => Math.random() - 0.5);
+  const groups = _qbGroupDraftIntoSets(qbState.draftQuestions);
+  groups.sort(() => Math.random() - 0.5);
+  qbState.draftQuestions = groups.flat();
   renderQuestionBank();
 }
 
@@ -1486,34 +1690,58 @@ function _qbRenderStep2() {
             </div>
           </div>
           <div class="flex-1 overflow-y-auto p-3 space-y-2.5">
-            ${qs.map((q, i) => {
-              const sel = i === qbState.activeQIdx;
-              const lc = QB_LEVEL_COLORS[q.level] || QB_LEVEL_COLORS['중'];
-              return `
-                <div onclick="qbState.activeQIdx=${i};renderQuestionBank()" class="p-3.5 rounded-xl border-2 cursor-pointer transition ${
-                  sel ? 'border-[#00B0E1] bg-[#eefbfe]/60' : 'border-slate-200 bg-white hover:border-slate-300'
-                }">
-                  <div class="flex items-center justify-between gap-2 mb-1.5">
-                    <div class="flex items-center gap-1.5">
-                      <span class="text-xs font-black text-[#1A365D]">${String(i + 1).padStart(2, '0')}번</span>
-                      ${_qbSourceBadge(q)}
-                      <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ${lc.chip}">${_qbEscape(q.level)}</span>
-                      <span class="text-[10px] text-slate-400 font-semibold truncate max-w-[120px]">${_qbEscape(q.unit || '')}</span>
+            ${(() => {
+              const pRanges = [];
+              let ri = 0;
+              while (ri < qs.length) {
+                const pt = String(qs[ri].passage || '').trim();
+                let re = ri;
+                if (pt) {
+                  while (re + 1 < qs.length && String(qs[re + 1].passage || '').trim() === pt) re++;
+                }
+                for (let k = ri; k <= re; k++) pRanges[k] = { start: ri, end: re, hasPassage: !!pt };
+                ri = re + 1;
+              }
+              return qs.map((q, i) => {
+                const sel = i === qbState.activeQIdx;
+                const lc = QB_LEVEL_COLORS[q.level] || QB_LEVEL_COLORS['중'];
+                const pr = pRanges[i] || { start: i, end: i, hasPassage: false };
+                const isSetFirst = pr.hasPassage && i === pr.start;
+                const isSetCont = pr.hasPassage && i > pr.start;
+                const rangeLabel = pr.end > pr.start
+                  ? `[${String(pr.start + 1).padStart(2, '0')}~${String(pr.end + 1).padStart(2, '0')}]`
+                  : `[${String(pr.start + 1).padStart(2, '0')}]`;
+                const passageHtml = isSetFirst
+                  ? `<div class="mb-1.5 px-2 py-1 rounded-md bg-[#f0fbff] border border-[#00B0E1]/40 text-[10.5px] text-[#0F3D56] truncate"><span class="font-extrabold text-[#007CA1] mr-1">📄 공통 지문 ${rangeLabel}</span>${_qbEscape(String(q.passage).replace(/\s+/g, ' ').slice(0, 48))}${String(q.passage).length > 48 ? '…' : ''}</div>`
+                  : (isSetCont
+                    ? `<div class="mb-1.5 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-500">↳ ${String(pr.start + 1).padStart(2, '0')}번 공통 지문 공유</div>`
+                    : '');
+                return `
+                  <div onclick="qbState.activeQIdx=${i};renderQuestionBank()" class="p-3.5 rounded-xl border-2 cursor-pointer transition ${
+                    sel ? 'border-[#00B0E1] bg-[#eefbfe]/60' : (isSetCont ? 'border-slate-200 border-l-4 border-l-[#00B0E1]/50 bg-white hover:border-slate-300' : 'border-slate-200 bg-white hover:border-slate-300')
+                  }">
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-black text-[#1A365D]">${String(i + 1).padStart(2, '0')}번</span>
+                        ${_qbSourceBadge(q)}
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ${lc.chip}">${_qbEscape(q.level)}</span>
+                        <span class="text-[10px] text-slate-400 font-semibold truncate max-w-[120px]">${_qbEscape(q.unit || '')}</span>
+                      </div>
+                      <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+                        ${isAdm ? `<button onclick="openQBankQuestionEditor('${_qbEscape(q.id)}', { source: 'qbank' })" class="px-1.5 h-6 rounded border border-[#00B0E1]/40 bg-[#eefbfe] text-[#0095C2] hover:bg-[#00B0E1] hover:text-white text-[10px] font-extrabold transition" title="문항 글씨·그림 수정">✏️ 수정</button>` : ''}
+                        <button onclick="qbMoveDraftQ(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="w-6 h-6 rounded border border-slate-200 bg-white text-[10px] disabled:opacity-30">↑</button>
+                        <button onclick="qbMoveDraftQ(${i}, 1)" ${i === qs.length - 1 ? 'disabled' : ''} class="w-6 h-6 rounded border border-slate-200 bg-white text-[10px] disabled:opacity-30">↓</button>
+                        <button onclick="qbDeleteDraftQ(${i})" class="w-6 h-6 rounded border border-slate-200 bg-white text-rose-500 hover:bg-rose-50 text-[10px]" title="삭제">✕</button>
+                      </div>
                     </div>
-                    <div class="flex items-center gap-1" onclick="event.stopPropagation()">
-                      ${isAdm ? `<button onclick="openQBankQuestionEditor('${_qbEscape(q.id)}', { source: 'qbank' })" class="px-1.5 h-6 rounded border border-[#00B0E1]/40 bg-[#eefbfe] text-[#0095C2] hover:bg-[#00B0E1] hover:text-white text-[10px] font-extrabold transition" title="문항 글씨·그림 수정">✏️ 수정</button>` : ''}
-                      <button onclick="qbMoveDraftQ(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="w-6 h-6 rounded border border-slate-200 bg-white text-[10px] disabled:opacity-30">↑</button>
-                      <button onclick="qbMoveDraftQ(${i}, 1)" ${i === qs.length - 1 ? 'disabled' : ''} class="w-6 h-6 rounded border border-slate-200 bg-white text-[10px] disabled:opacity-30">↓</button>
-                      <button onclick="qbDeleteDraftQ(${i})" class="w-6 h-6 rounded border border-slate-200 bg-white text-rose-500 hover:bg-rose-50 text-[10px]" title="삭제">✕</button>
-                    </div>
-                  </div>
-                  ${q.publisher ? `<div class="mb-1"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${_qbEscape(q.publisher)}</span></div>` : ''}
-                  ${q.passage ? `<div class="mb-1.5 px-2 py-1 rounded-md bg-slate-50 border border-slate-200 text-[10.5px] text-slate-600 truncate">📄 지문: ${_qbEscape(String(q.passage).replace(/\s+/g, ' ').slice(0, 55))}${String(q.passage).length > 55 ? '…' : ''}</div>` : ''}
-                  <div class="text-xs text-slate-800 leading-relaxed line-clamp-3">${_qbEscape(q.stem)}</div>
-                  ${q.image_url ? `<img src="${_qbEscape(q.image_url)}" class="mt-2 max-h-24 object-contain rounded border border-slate-100">` : ''}
-                  ${qbState.showAllSolInStep2 ? `<div class="mt-2 p-2 rounded-lg bg-teal-50 text-[11px] text-teal-900"><b>정답 ${_qbEscape(q.answer)}</b> · ${_qbEscape(q.explanation).slice(0, 120)}</div>` : ''}
-                </div>`;
-            }).join('')}
+                    ${q.publisher ? `<div class="mb-1"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${_qbEscape(q.publisher)}</span></div>` : ''}
+                    ${passageHtml}
+                    <div class="text-xs text-slate-800 leading-relaxed line-clamp-3">${_qbEscape(q.stem)}</div>
+                    ${q.image_url ? `<img src="${_qbEscape(q.image_url)}" class="mt-2 max-h-24 object-contain rounded border border-slate-100">` : ''}
+                    ${qbState.showAllSolInStep2 ? `<div class="mt-2 p-2 rounded-lg bg-teal-50 text-[11px] text-teal-900"><b>정답 ${_qbEscape(q.answer)}</b> · ${_qbEscape(q.explanation).slice(0, 120)}</div>` : ''}
+                  </div>`;
+              }).join('');
+            })()}
           </div>
         </div>
 

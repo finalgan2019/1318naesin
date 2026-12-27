@@ -440,14 +440,36 @@ function _lmHandleKeydown(e) {
 // ==========================================
 // 상태 조작 액션
 // ==========================================
+function _lmGetPassageGroupRange(qs, idx) {
+  if (!Array.isArray(qs) || !qs[idx]) return { start: idx, end: idx, hasPassage: false, isContinuation: false };
+  const p = String(qs[idx].passage || '').trim();
+  if (!p) return { start: idx, end: idx, hasPassage: false, isContinuation: false };
+  let start = idx;
+  while (start > 0 && String(qs[start - 1].passage || '').trim() === p) start--;
+  let end = idx;
+  while (end + 1 < qs.length && String(qs[end + 1].passage || '').trim() === p) end++;
+  return { start, end, hasPassage: true, isContinuation: idx > start };
+}
+
 function lmGo(nextIdx, startAtLastSlide = false) {
-  const total = lmState.workbook.questions.length;
+  const qs = lmState.workbook.questions;
+  const total = qs.length;
   if (nextIdx < 0 || nextIdx >= total) return;
   lmState.idx = nextIdx;
   lmState.viewMode = 'question';
-  if (startAtLastSlide && lmState.layoutMode === 'slide') {
-    const slides = _lmBuildSlides(lmState.workbook.questions[nextIdx]);
-    lmState.slideIdx = Math.max(0, slides.length - 1);
+  if (lmState.layoutMode === 'slide') {
+    const slides = _lmBuildSlides(qs[nextIdx]);
+    if (startAtLastSlide) {
+      lmState.slideIdx = Math.max(0, slides.length - 1);
+    } else {
+      const grp = _lmGetPassageGroupRange(qs, nextIdx);
+      if (grp.isContinuation) {
+        const qSlideIdx = slides.findIndex(s => s.kind === 'question');
+        lmState.slideIdx = qSlideIdx >= 0 ? qSlideIdx : 0;
+      } else {
+        lmState.slideIdx = 0;
+      }
+    }
   } else {
     lmState.slideIdx = 0;
   }
@@ -912,6 +934,14 @@ function renderLectureMode() {
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b shrink-0 ${isChalk ? 'border-slate-700' : 'border-slate-200'}">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-lg sm:text-xl font-black ${isChalk ? 'text-[#38bdf8]' : 'text-[#1A365D]'}">${String(lmState.idx + 1).padStart(2, '0')}</span>
+                ${(() => {
+                  const grp = _lmGetPassageGroupRange(qs, lmState.idx);
+                  if (grp.hasPassage && grp.end > grp.start) {
+                    const label = `[${String(grp.start + 1).padStart(2, '0')}~${String(grp.end + 1).padStart(2, '0')} 공통 지문]`;
+                    return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${isChalk ? 'bg-indigo-900/70 text-indigo-200 border border-indigo-500/40' : 'bg-indigo-50 text-indigo-700 border border-indigo-200'}">${label}</span>`;
+                  }
+                  return '';
+                })()}
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${isChalk ? 'bg-sky-900/60 text-sky-300' : 'bg-[#E8F9FD] text-[#0095C2]'}">${_lmEscape(curSlide.label)}</span>
                 ${q.unit ? `<span class="hidden sm:inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold ${isChalk ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}">${_lmEscape(q.unit)}</span>` : ''}
                 ${_lmLevelBadge(q.level)}
