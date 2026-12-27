@@ -7,6 +7,7 @@
  */
 
 const QB_STORAGE_KEY = 'qb1318_workbooks_v1';
+const QB_SEEDED_KEY = 'qb1318_seeded_v1';
 
 const QB_SUBJECTS = [
   { id: '국어', icon: '📘', color: 'bg-blue-600', soft: 'bg-blue-50 text-blue-700 border-blue-200', desc: '문학·독서·문법·화작' },
@@ -371,8 +372,12 @@ function _qbLoadWorkbooks() {
 function _qbSaveWorkbooks() {
   try {
     localStorage.setItem(QB_STORAGE_KEY, JSON.stringify(qbState.workbooks));
+    localStorage.setItem(QB_SEEDED_KEY, '1');
   } catch (e) {
     console.warn('학습지 저장 실패:', e);
+    if (typeof showToast === 'function') {
+      showToast('브라우저 저장 공간이 부족해 저장에 실패했습니다. 불필요한 학습지를 삭제해 주세요.', 'error');
+    }
   }
 }
 
@@ -505,11 +510,29 @@ async function _qbEnsureInitialWorkbooks() {
   if (!qbState.workbooks.length) {
     qbState.workbooks = _qbLoadWorkbooks();
   }
-  if (qbState.workbooks.length || qbState.seededOnce) return;
+  let hasStoredKey = false;
+  let alreadySeeded = false;
+  try {
+    hasStoredKey = localStorage.getItem(QB_STORAGE_KEY) !== null;
+    alreadySeeded = localStorage.getItem(QB_SEEDED_KEY) === '1';
+  } catch (_) {}
+
+  if (qbState.workbooks.length || qbState.seededOnce || hasStoredKey || alreadySeeded) {
+    qbState.seededOnce = true;
+    try { localStorage.setItem(QB_SEEDED_KEY, '1'); } catch (_) {}
+    return;
+  }
+
+  // 비동기 조회 중 중복 시딩/덮어쓰기 방지를 위해 조회 전에 시딩 완료 플래그를 기록
   qbState.seededOnce = true;
+  try { localStorage.setItem(QB_SEEDED_KEY, '1'); } catch (_) {}
 
   // 기본 체험 학습지 2종 자동 구성 (과학 DB 실문항 + 국어 예시)
   const sciRows = await _qbFetchSubjectQuestions('과학');
+  let storedAfterFetch = false;
+  try { storedAfterFetch = localStorage.getItem(QB_STORAGE_KEY) !== null; } catch (_) {}
+  if (qbState.workbooks.length || storedAfterFetch) return;
+
   const sciPick = sciRows.filter(q => q.image_url).slice(0, 6).concat(sciRows.filter(q => !q.image_url).slice(0, 4)).slice(0, 10);
   const krRows = (QB_BUILTIN_BANK['국어'] || []).map((r, i) => _qbNormalizeRow(r, i));
 
@@ -579,6 +602,11 @@ async function openQuestionBank(subject = null, skipPush = false) {
     qbState.view = 'wizard';
     qbState.step = 1;
     qbState.editingId = null;
+    qbState.title = '';
+    qbState.subtitle = '';
+    qbState.student = '';
+    qbState.draftQuestions = [];
+    qbState.activeQIdx = 0;
     qbState.subject = subject;
     qbState.selectedSubs = [];
     _qbSyncDefaultCourse();
@@ -601,7 +629,11 @@ function qbSwitchView(view) {
   if (view === 'wizard') {
     qbState.step = 1;
     qbState.editingId = null;
+    qbState.title = '';
+    qbState.subtitle = '';
+    qbState.student = '';
     qbState.draftQuestions = [];
+    qbState.activeQIdx = 0;
     _qbSyncDefaultCourse();
     _qbFetchSubjectQuestions(qbState.subject).then(() => renderQuestionBank());
   }
@@ -734,6 +766,8 @@ function qbDeleteWorkbook(id) {
   if (!wb) return;
   if (!confirm(`"${wb.title}" 학습지를 삭제할까요?`)) return;
   qbState.workbooks = qbState.workbooks.filter(w => w.id !== id);
+  qbState.seededOnce = true;
+  if (qbState.editingId === id) qbState.editingId = null;
   _qbSaveWorkbooks();
   renderQuestionBank();
   if (typeof showToast === 'function') showToast('학습지가 삭제되었습니다.', 'info');
@@ -1043,6 +1077,8 @@ function _qbBuildDraftWorkbook() {
 
 function qbSaveWorkbook(action = 'list') {
   const wb = _qbBuildDraftWorkbook();
+  // 인쇄/강의모드/저장하기를 연달아 눌러도 동일 ID 1건만 갱신되도록 즉시 고정
+  qbState.editingId = wb.id;
   const idx = qbState.workbooks.findIndex(w => w.id === wb.id);
   if (idx >= 0) qbState.workbooks[idx] = wb;
   else qbState.workbooks.unshift(wb);
@@ -1058,6 +1094,7 @@ function qbSaveWorkbook(action = 'list') {
     printQbWorkbook(wb);
     return;
   }
+  qbState.editingId = null;
   qbState.view = 'list';
   renderQuestionBank();
   if (typeof showToast === 'function') showToast('학습지가 저장되었습니다.', 'success');
