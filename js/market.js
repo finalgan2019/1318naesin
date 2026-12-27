@@ -236,7 +236,10 @@ function mkState() {
       nGrade: '',      // 내신: 학년
       nPub: '',        // 내신: 교과서 출판사
       nRegion: '',     // 내신: 지역
-      nSchool: ''      // 내신: 학교
+      nSchool: '',     // 내신: 학교
+      viewMode: 'grid', // 'grid' (썸네일 보기) | 'list' (제목 보기)
+      pageSize: 15,     // 한 화면 자료 수 (5 | 10 | 15 | 20)
+      page: 1           // 현재 페이지 (1-based)
     };
   }
   return appState.mk;
@@ -248,6 +251,7 @@ function mkGo(next) {
   keys.forEach(k => { m[k] = next[k] === undefined ? null : next[k]; });
   if (next.section !== 'naesin') { m.nGrade = ''; m.nPub = ''; m.nRegion = ''; m.nSchool = ''; }
   if (next.section !== 'grade') { m.gSubj = ''; m.gPub = ''; m.gSem = ''; m.gUnit = ''; }
+  m.page = 1;
   appState.filters.search = '';
   if (typeof syncSubjectTabs === 'function') syncSubjectTabs(m.subject);
   if (appState.currentPage !== 'market') navigateTo('market');
@@ -258,12 +262,14 @@ function mkSetNaesin(key, value) {
   const m = mkState();
   if (m[key] === value) return;
   m[key] = value;
+  m.page = 1;
   renderApp();
 }
 
 function mkResetGradeFilter() {
   const m = mkState();
   m.gSubj = ''; m.gPub = ''; m.gSem = ''; m.gUnit = '';
+  m.page = 1;
   renderApp();
 }
 
@@ -274,6 +280,7 @@ function mkSetGrade(key, value) {
   if (key === 'gSubj') { m.gPub = ''; m.gSem = ''; m.gUnit = ''; }
   if (key === 'gSem') m.gUnit = '';
   if (key === 'gPub' && !value) { m.gSem = ''; m.gUnit = ''; }
+  m.page = 1;
   renderApp();
 }
 
@@ -286,19 +293,54 @@ function mkSelectGradeUnit(sem, unit) {
     m.gSem = sem;
     m.gUnit = unit;
   }
+  m.page = 1;
   renderApp();
 }
 
 function mkResetNaesin() {
   const m = mkState();
   m.nGrade = ''; m.nPub = ''; m.nRegion = ''; m.nSchool = '';
+  m.page = 1;
   renderApp();
+}
+
+function mkSetViewMode(mode) {
+  const m = mkState();
+  const next = mode === 'list' ? 'list' : 'grid';
+  if (m.viewMode === next) return;
+  m.viewMode = next;
+  renderApp();
+}
+
+function mkSetPageSize(size) {
+  const m = mkState();
+  const n = Number(size);
+  m.pageSize = [5, 10, 15, 20].includes(n) ? n : 15;
+  m.page = 1;
+  renderApp();
+}
+
+function mkSetPage(page) {
+  const m = mkState();
+  const next = Math.max(1, Number(page) || 1);
+  if (m.page === next) return;
+  m.page = next;
+  renderApp();
+  const anchor = document.getElementById('mkListAnchor');
+  if (anchor) {
+    const headerH = document.querySelector('header')?.offsetHeight || 110;
+    const top = anchor.getBoundingClientRect().top + window.scrollY - headerH - 16;
+    if (window.scrollY > top || window.scrollY + window.innerHeight < top + 120) {
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
+  }
 }
 
 // 기존 코드 호환용
 function mfResetAll() {
   const m = mkState();
   m.nGrade = ''; m.nPub = ''; m.nRegion = ''; m.nSchool = '';
+  m.page = 1;
   appState.filters.search = '';
   appState.filters.sort = 'popular';
 }
@@ -373,16 +415,158 @@ function mkCrumbs(parts) {
 }
 
 function mkSortBar(count) {
+  const m = mkState();
   const s = appState.filters.sort;
+  const viewMode = m.viewMode === 'list' ? 'list' : 'grid';
+  const pageSize = [5, 10, 15, 20].includes(Number(m.pageSize)) ? Number(m.pageSize) : 15;
+  const totalPages = Math.max(1, Math.ceil(count / pageSize));
+  const curPage = Math.min(Math.max(1, Number(m.page) || 1), totalPages);
   return `
-    <div class="flex items-center justify-between mb-4">
-      <span class="text-sm text-slate-600">자료 <b class="text-slate-900">${count}</b>개</span>
-      <select onchange="changeSort(this.value)" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
-        <option value="popular" ${s === 'popular' ? 'selected' : ''}>인기순</option>
-        <option value="latest" ${s === 'latest' ? 'selected' : ''}>최신순</option>
-        <option value="price-asc" ${s === 'price-asc' ? 'selected' : ''}>낮은 가격순</option>
-        <option value="rating" ${s === 'rating' ? 'selected' : ''}>평점순</option>
-      </select>
+    <div id="mkListAnchor" class="flex flex-wrap items-center justify-between gap-2.5 mb-4">
+      <div class="flex items-center gap-2 text-sm text-slate-600">
+        <span>자료 <b class="text-slate-900">${count}</b>개</span>
+        ${count > 0 ? `<span class="text-xs text-slate-400">(${curPage} / ${totalPages} 페이지)</span>` : ''}
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 보기 방식 선택 (썸네일 / 제목 목록) -->
+        <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="보기 방식 선택">
+          <button type="button" onclick="mkSetViewMode('grid')"
+            class="px-2.5 py-1 rounded-md text-xs font-bold inline-flex items-center gap-1 transition ${viewMode === 'grid' ? 'bg-[#1A365D] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+            <span>썸네일</span>
+          </button>
+          <button type="button" onclick="mkSetViewMode('list')"
+            class="px-2.5 py-1 rounded-md text-xs font-bold inline-flex items-center gap-1 transition ${viewMode === 'list' ? 'bg-[#1A365D] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+            <i data-lucide="list" class="w-3.5 h-3.5"></i>
+            <span>제목 보기</span>
+          </button>
+        </div>
+
+        <!-- 한 화면 자료 수 선택 -->
+        <select aria-label="한 화면 자료 수" onchange="mkSetPageSize(this.value)"
+          class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+          ${[5, 10, 15, 20].map(n => `<option value="${n}" ${pageSize === n ? 'selected' : ''}>${n}개씩 보기</option>`).join('')}
+        </select>
+
+        <!-- 정렬 선택 -->
+        <select aria-label="정렬 기준" onchange="changeSort(this.value)"
+          class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+          <option value="popular" ${s === 'popular' ? 'selected' : ''}>인기순</option>
+          <option value="latest" ${s === 'latest' ? 'selected' : ''}>최신순</option>
+          <option value="price-asc" ${s === 'price-asc' ? 'selected' : ''}>낮은 가격순</option>
+          <option value="rating" ${s === 'rating' ? 'selected' : ''}>평점순</option>
+        </select>
+      </div>
+    </div>`;
+}
+
+function mkRenderTitleRow(item, rowNum) {
+  const isFree = Number(item.price) === 0;
+  const discountRate = (!isFree && item.originalPrice > item.price && item.originalPrice > 0)
+    ? Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100)
+    : 0;
+  const subMeta = item.school || item.publisher || '';
+
+  return `
+    <div class="px-4 py-3.5 hover:bg-slate-50/90 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="min-w-0 flex-1 flex items-start sm:items-center gap-3">
+        <span class="hidden sm:inline-block w-8 text-center text-xs font-bold text-slate-400 tabular-nums shrink-0">${rowNum}</span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5 mb-1">
+            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold">${esc(item.grade)}</span>
+            ${item.category === 'EBS'
+              ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold">EBS ${esc(item.ebsBook || '')}</span>`
+              : item.category === '내신기출'
+                ? `<span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 text-[11px] font-semibold">내신 기출</span>`
+                : ''}
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${item.format === 'HWP' ? 'bg-blue-600 text-white' : 'bg-red-500 text-white'}">${esc(item.format)}</span>
+            ${subMeta ? `<span class="text-[11px] text-slate-400 truncate">${esc(subMeta)}</span>` : ''}
+            ${item.pages ? `<span class="text-[11px] text-slate-400">· ${Number(item.pages)}쪽</span>` : ''}
+          </div>
+          <h3 onclick="navigateTo('product-detail', '${item.id}')"
+            class="text-sm sm:text-[15px] font-bold text-slate-900 hover:text-teal-700 transition cursor-pointer leading-snug break-keep">
+            ${esc(item.title)}
+          </h3>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-0 sm:pl-3">
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+          <span class="inline-flex items-center text-amber-500 font-bold text-[11px]">
+            <i data-lucide="star" class="w-3 h-3 fill-amber-400 mr-0.5"></i>${item.rating}
+          </span>
+          <span class="text-[11px]">다운 ${Number(item.downloads || 0).toLocaleString()}</span>
+        </div>
+        ${isFree
+          ? `<div class="flex items-center gap-2">
+               <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black whitespace-nowrap">무료 (0원)</span>
+               <button type="button" onclick="downloadFreeProduct('${item.id}', event)"
+                 class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 transition whitespace-nowrap">
+                 <i data-lucide="download" class="w-3 h-3"></i> 바로 받기
+               </button>
+             </div>`
+          : `<div class="flex items-center gap-2">
+               <div class="text-right whitespace-nowrap">
+                 ${discountRate > 0 ? `<span class="text-red-500 font-black text-xs mr-1">${discountRate}%</span>` : ''}
+                 <span class="text-sm font-black text-slate-900">${Number(item.price).toLocaleString()}원</span>
+               </div>
+               <button type="button" onclick="addToCart('${item.id}', event)" title="장바구니 담기"
+                 class="p-2 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-600 transition">
+                 <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
+               </button>
+             </div>`}
+      </div>
+    </div>`;
+}
+
+function mkRenderPagination(total, page, pageSize, totalPages) {
+  const startItem = (page - 1) * pageSize + 1;
+  const endItem = Math.min(total, page * pageSize);
+
+  // 표시할 페이지 번호 계산 (최대 7개 버튼 + 말줄임)
+  const pages = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i++) pages.push(i);
+  } else {
+    pages.push(1);
+    let left = Math.max(2, page - 1);
+    let right = Math.min(totalPages - 1, page + 1);
+    if (page <= 3) { left = 2; right = 4; }
+    if (page >= totalPages - 2) { left = totalPages - 3; right = totalPages - 1; }
+    if (left > 2) pages.push('...');
+    for (let i = left; i <= right; i++) pages.push(i);
+    if (right < totalPages - 1) pages.push('...');
+    pages.push(totalPages);
+  }
+
+  return `
+    <div class="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 px-4 py-3">
+      <div class="text-xs text-slate-500">
+        전체 <b class="text-slate-800">${total}</b>개 중 <b class="text-slate-800">${startItem}–${endItem}</b>번째 자료
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-1">
+        <button type="button" onclick="mkSetPage(${page - 1})" ${page <= 1 ? 'disabled' : ''}
+          class="px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1 transition ${page <= 1
+            ? 'border-slate-100 text-slate-300 bg-slate-50 cursor-not-allowed'
+            : 'border-slate-200 text-slate-700 bg-white hover:border-[#1A365D] hover:text-[#1A365D]'}">
+          <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i> 이전
+        </button>
+
+        ${pages.map(p => p === '...'
+          ? `<span class="px-2 py-1 text-xs text-slate-400 select-none">…</span>`
+          : `<button type="button" onclick="mkSetPage(${p})"
+               class="min-w-[32px] h-8 px-2 rounded-lg text-xs font-extrabold transition ${p === page
+                 ? 'bg-[#1A365D] text-white shadow-2xs'
+                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}">${p}</button>`
+        ).join('')}
+
+        <button type="button" onclick="mkSetPage(${page + 1})" ${page >= totalPages ? 'disabled' : ''}
+          class="px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1 transition ${page >= totalPages
+            ? 'border-slate-100 text-slate-300 bg-slate-50 cursor-not-allowed'
+            : 'border-slate-200 text-slate-700 bg-white hover:border-[#1A365D] hover:text-[#1A365D]'}">
+          다음 <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
     </div>`;
 }
 
@@ -395,7 +579,22 @@ function mkGrid(list) {
         <div class="text-xs text-slate-400 mt-1">자료가 등록되면 이곳에 표시됩니다.</div>
       </div>`;
   }
-  return `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">${mkSort(list).map(renderMarketProductCard).join('')}</div>`;
+
+  const m = mkState();
+  const sorted = mkSort(list);
+  const pageSize = [5, 10, 15, 20].includes(Number(m.pageSize)) ? Number(m.pageSize) : 15;
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const page = Math.min(Math.max(1, Number(m.page) || 1), totalPages);
+  if (m.page !== page) m.page = page;
+
+  const startIndex = (page - 1) * pageSize;
+  const paged = sorted.slice(startIndex, startIndex + pageSize);
+
+  const body = m.viewMode === 'list'
+    ? `<div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">${paged.map((item, idx) => mkRenderTitleRow(item, startIndex + idx + 1)).join('')}</div>`
+    : `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">${paged.map(renderMarketProductCard).join('')}</div>`;
+
+  return body + mkRenderPagination(sorted.length, page, pageSize, totalPages);
 }
 
 function mkSideItem(label, active, onclick, depth) {

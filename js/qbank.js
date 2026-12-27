@@ -939,6 +939,10 @@ function qbGoToStep3() {
     alert('최소 1문항 이상 선택해 주세요.');
     return;
   }
+  const brand = typeof window.getBrandLogoConfig === 'function' ? window.getBrandLogoConfig() : null;
+  if (brand && brand.academyName && brand.academyName !== '1318내신닷컴' && (!qbState.academy || qbState.academy === '1318 내신학원')) {
+    qbState.academy = brand.academyName;
+  }
   if (!qbState.title) {
     qbState.title = `[${qbState.course || qbState.subject}] ${qbState.grade} 맞춤 학습지`;
   }
@@ -1081,7 +1085,7 @@ function _qbRenderTopBar() {
         <div class="flex items-center gap-2 sm:gap-3">
           <div class="flex items-center gap-2 pr-3 border-r border-slate-200">
             <span class="w-8 h-8 rounded-xl bg-[#1A365D] text-white flex items-center justify-center text-sm font-black">Q</span>
-            <span class="font-black text-[#1A365D] text-sm sm:text-base hidden sm:inline">1318 문제은행</span>
+            <span class="font-black text-[#1A365D] text-sm sm:text-base hidden sm:inline">1318 나만의 문제 만들기</span>
           </div>
           <button onclick="qbSwitchView('list')" class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold transition ${qbState.view === 'list' ? 'bg-[#1A365D] text-white' : 'text-slate-600 hover:bg-slate-100'}">내 학습지</button>
           <button onclick="qbSwitchView('wizard')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold transition flex items-center gap-1 ${qbState.view === 'wizard' ? 'bg-[#00B0E1] text-white shadow-sm' : 'bg-[#00B0E1] text-white hover:bg-[#0095C2] shadow-sm'}">
@@ -1554,6 +1558,9 @@ function _qbRenderStep3() {
     { id: 'question', label: '문제', icon: '📝', on: qbState.outputMode !== 'answers' },
     { id: 'answer', label: '정답·해설', icon: '✅', on: qbState.outputMode !== 'questions' }
   ];
+  const brand = typeof window.getBrandLogoConfig === 'function'
+    ? window.getBrandLogoConfig()
+    : { isCustom: false, logoUrl: './로고.png', academyName: '1318내신닷컴', canManage: false, role: 'guest' };
   const previewHtml = typeof qbRenderStep3PreviewHtml === 'function'
     ? qbRenderStep3PreviewHtml(qbState)
     : '<div class="p-8 text-center text-xs text-slate-400">미리보기 로딩 중…</div>';
@@ -1616,6 +1623,23 @@ function _qbRenderStep3() {
               <label class="block text-[11px] font-bold text-slate-500 mb-1">학생명 / 반</label>
               <input id="qbSetStudent" type="text" value="${_qbEscape(qbState.student)}" oninput="qbState.student=this.value;_qbUpdateStep3Preview()" placeholder="예: 김민수 / 고1 A반" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#00B0E1] focus:outline-none text-xs">
             </div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="bg-white border border-slate-200 rounded-lg px-2 py-1 shrink-0">
+                <img src="${_qbEscape(brand.logoUrl)}" alt="${_qbEscape(brand.academyName || '로고')}" class="h-6 max-w-[96px] object-contain block">
+              </div>
+              <div class="min-w-0">
+                <div class="text-[11px] font-extrabold text-[#1A365D] truncate">${brand.isCustom ? '등록된 학원 로고 적용 중' : '1318내신닷컴 기본 로고 적용 중'}</div>
+                <div class="text-[10px] text-slate-500">시험지 표지·하단 인쇄 및 강의모드에 동일하게 반영됩니다.</div>
+              </div>
+            </div>
+            ${brand.canManage
+              ? `<button type="button" onclick="openAcademyLogoModal()" class="px-2.5 py-1.5 rounded-lg bg-[#E8F9FD] hover:bg-[#00B0E1] text-[#007CA1] hover:text-white border border-[#00B0E1]/40 text-[11px] font-extrabold transition shrink-0">🏫 학원 로고 변경</button>`
+              : (brand.role === 'guest'
+                ? `<button type="button" onclick="toggleAuthModal(true, 'register'); setTimeout(() => setAuthRole('academy'), 0);" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#F0FBFF] text-[#0095C2] border border-[#00B0E1]/40 text-[11px] font-bold transition shrink-0">학원으로 가입해 자체 로고 등록</button>`
+                : '')
+            }
           </div>
         </div>
 

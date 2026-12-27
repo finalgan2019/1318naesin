@@ -84,12 +84,12 @@ function renderAdminPage() {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 class="text-2xl font-black text-slate-900">관리자 페이지</h1>
-          <p class="text-xs text-slate-500 mt-1">${activeTab === 'qbank' ? '문제은행 문항의 글씨·선지·정답·해설·그림을 클릭 한 번으로 바로 수정할 수 있습니다.' : `자료를 등록하면 사이트에 바로 반영됩니다. (현재 DB 등록 ${items.length}개)`}</p>
+          <p class="text-xs text-slate-500 mt-1">${activeTab === 'qbank' ? '나만의 문제 만들기 문항의 글씨·선지·정답·해설·그림을 클릭 한 번으로 바로 수정할 수 있습니다.' : `자료를 등록하면 사이트에 바로 반영됩니다. (현재 DB 등록 ${items.length}개)`}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
             <button type="button" onclick="adminSwitchTab('products')" class="px-3.5 py-2 rounded-lg text-xs font-extrabold transition ${activeTab === 'products' ? 'bg-[#1A365D] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">📦 마켓 자료 관리 (${items.length})</button>
-            <button type="button" onclick="adminSwitchTab('qbank')" class="px-3.5 py-2 rounded-lg text-xs font-extrabold transition ${activeTab === 'qbank' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">📝 문제은행 문항 관리</button>
+            <button type="button" onclick="adminSwitchTab('qbank')" class="px-3.5 py-2 rounded-lg text-xs font-extrabold transition ${activeTab === 'qbank' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">📝 나만의 문제 만들기 관리</button>
           </div>
           ${activeTab === 'products' ? `
             <input id="adminBatchJsonInput" type="file" accept=".json,application/json" class="hidden" onchange="adminImportBatchJson(this)">
