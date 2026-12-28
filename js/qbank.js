@@ -62,6 +62,42 @@ const QB_UNIT_TREE = {
         { major: '3. 문법 요소와 국어사', subs: ['높임·시간·피동·사동', '중세 국어의 특징'] },
         { major: '4. 설득과 소통의 화법·작문', subs: ['협상·토론과 설득 전략', '보고·논증 글쓰기와 윤리'] }
       ]
+    },
+    '중1': {
+      '중1-1': [
+        { major: '1. 문학의 이해와 감상', subs: ['현대시 화자와 표현', '고전시가와 시조·가사', '현대소설 서술과 인물·갈등', '고전소설과 서사 갈래', '수필·극 갈래와 문학의 수용'] },
+        { major: '2. 독서와 매체', subs: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기', '매체 자료의 수용과 생산'] },
+        { major: '3. 문법과 국어 규범', subs: ['음운 체계와 음운 변동', '품사와 단어·어휘의 특성', '문장·담화와 문법 요소', '한글 맞춤법과 표준 발음'] },
+        { major: '4. 화법과 작문', subs: ['대화의 원리와 발표·토론·협상', '상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ],
+      '중1-2': [
+        { major: '1. 문학의 이해와 감상', subs: ['현대시 화자와 표현', '고전시가와 시조·가사', '현대소설 서술과 인물·갈등', '고전소설과 서사 갈래', '수필·극 갈래와 문학의 수용'] },
+        { major: '2. 독서와 매체', subs: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기', '매체 자료의 수용과 생산'] },
+        { major: '3. 문법과 국어 규범', subs: ['음운 체계와 음운 변동', '품사와 단어·어휘의 특성', '문장·담화와 문법 요소', '한글 맞춤법과 표준 발음'] },
+        { major: '4. 화법과 작문', subs: ['대화의 원리와 발표·토론·협상', '상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ]
+    },
+    '중2': {
+      '중2-1': [
+        { major: '1. 문학의 이해와 감상', subs: ['현대시 화자와 표현', '고전시가와 시조·가사', '현대소설 서술과 인물·갈등', '고전소설과 서사 갈래', '수필·극 갈래와 문학의 수용'] },
+        { major: '2. 독서와 매체', subs: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기', '매체 자료의 수용과 생산'] },
+        { major: '3. 문법과 국어 규범', subs: ['음운 체계와 음운 변동', '품사와 단어·어휘의 특성', '문장·담화와 문법 요소', '한글 맞춤법과 표준 발음'] },
+        { major: '4. 화법과 작문', subs: ['대화의 원리와 발표·토론·협상', '상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ],
+      '중2-2': [
+        { major: '1. 문학의 이해와 감상', subs: ['현대시 화자와 표현', '고전시가와 시조·가사', '현대소설 서술과 인물·갈등', '고전소설과 서사 갈래', '수필·극 갈래와 문학의 수용'] },
+        { major: '2. 독서와 매체', subs: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기', '매체 자료의 수용과 생산'] },
+        { major: '3. 문법과 국어 규범', subs: ['음운 체계와 음운 변동', '품사와 단어·어휘의 특성', '문장·담화와 문법 요소', '한글 맞춤법과 표준 발음'] },
+        { major: '4. 화법과 작문', subs: ['대화의 원리와 발표·토론·협상', '상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ]
+    },
+    '중3': {
+      '중3-1': [
+        { major: '1. 문학의 이해와 감상', subs: ['현대시 화자와 표현', '고전시가와 시조·가사', '현대소설 서술과 인물·갈등', '고전소설과 서사 갈래', '수필·극 갈래와 문학의 수용'] },
+        { major: '2. 독서와 매체', subs: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기', '매체 자료의 수용과 생산'] },
+        { major: '3. 문법과 국어 규범', subs: ['음운 체계와 음운 변동', '품사와 단어·어휘의 특성', '문장·담화와 문법 요소', '한글 맞춤법과 표준 발음'] },
+        { major: '4. 화법과 작문', subs: ['대화의 원리와 발표·토론·협상', '상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ]
     }
   },
   '영어': {
@@ -678,11 +714,33 @@ function _qbNormalizeRow(row, idx = 0) {
 }
 
 // ==========================================
-// Supabase 연동
+// Supabase 연동 (국어는 학년별 고속 분할 캐시)
 // ==========================================
-async function _qbFetchSubjectQuestions(subject) {
-  if (qbState.dbCache[subject] && qbState.dbCache[subject].length) {
-    return qbState.dbCache[subject];
+function _qbIsMidKorGrade(g = qbState.grade) {
+  return qbState.subject === '국어' && /^중[123]$/.test(String(g || ''));
+}
+
+function _qbCacheKey(subject = qbState.subject, grade = qbState.grade) {
+  if (subject === '국어' && grade && /^(고1|중1|중2|중3)$/.test(String(grade))) {
+    return `${subject}::${grade}`;
+  }
+  return subject;
+}
+
+function _qbGetLoadedRows(subject = qbState.subject, grade = qbState.grade) {
+  const key = _qbCacheKey(subject, grade);
+  if (qbState.dbCache[key] && qbState.dbCache[key].length) return qbState.dbCache[key];
+  if (qbState.dbCache[subject] && qbState.dbCache[subject].length) return qbState.dbCache[subject];
+  return [];
+}
+
+async function _qbFetchSubjectQuestions(subject, grade = null) {
+  const targetGrade = (subject === '국어') ? (grade || qbState.grade || '고1') : null;
+  const cacheKey = (subject === '국어' && targetGrade && /^(고1|중1|중2|중3)$/.test(targetGrade))
+    ? `${subject}::${targetGrade}`
+    : subject;
+  if (qbState.dbCache[cacheKey] && qbState.dbCache[cacheKey].length) {
+    return qbState.dbCache[cacheKey];
   }
   let rows = [];
   const client = (typeof authState !== 'undefined' && authState.client) ? authState.client : null;
@@ -692,10 +750,11 @@ async function _qbFetchSubjectQuestions(subject) {
       for (let page = 0; page < 20; page++) {
         const from = page * 1000;
         const to = from + 999;
-        const { data, error } = await client
-          .from('questions')
-          .select('*')
-          .eq('subject', subject)
+        let q = client.from('questions').select('*').eq('subject', subject);
+        if (subject === '국어' && targetGrade && /^(고1|중1|중2|중3)$/.test(targetGrade)) {
+          q = q.eq('grade', targetGrade);
+        }
+        const { data, error } = await q
           .order('exam_year', { ascending: false, nullsFirst: false })
           .order('created_at', { ascending: false })
           .order('id', { ascending: true })
@@ -714,10 +773,12 @@ async function _qbFetchSubjectQuestions(subject) {
   if (!rows.length && window.APP_CONFIG && window.APP_CONFIG.SUPABASE_URL && window.APP_CONFIG.SUPABASE_ANON_KEY) {
     try {
       let merged = [];
+      const gradeParam = (subject === '국어' && targetGrade && /^(고1|중1|중2|중3)$/.test(targetGrade))
+        ? `&grade=eq.${encodeURIComponent(targetGrade)}`
+        : '';
       for (let page = 0; page < 20; page++) {
         const from = page * 1000;
-        const to = from + 999;
-        const url = `${window.APP_CONFIG.SUPABASE_URL}/rest/v1/questions?select=*&subject=eq.${encodeURIComponent(subject)}&order=exam_year.desc.nullslast,created_at.desc,id.asc&offset=${from}&limit=1000`;
+        const url = `${window.APP_CONFIG.SUPABASE_URL}/rest/v1/questions?select=*&subject=eq.${encodeURIComponent(subject)}${gradeParam}&order=exam_year.desc.nullslast,created_at.desc,id.asc&offset=${from}&limit=1000`;
         const res = await fetch(url, { headers: { apikey: window.APP_CONFIG.SUPABASE_ANON_KEY } });
         if (!res.ok) break;
         const data = await res.json();
@@ -732,10 +793,10 @@ async function _qbFetchSubjectQuestions(subject) {
       console.warn('REST 문항 조회 실패:', e);
     }
   }
-  if (!rows.length) {
+  if (!rows.length && !(subject === '국어' && targetGrade && targetGrade !== '고1')) {
     rows = (QB_BUILTIN_BANK[subject] || []).map((r, i) => _qbNormalizeRow(r, i));
   }
-  qbState.dbCache[subject] = rows;
+  qbState.dbCache[cacheKey] = rows;
   return rows;
 }
 
@@ -888,7 +949,15 @@ function _qbSyncDefaultCourse() {
 }
 
 function _qbGetKorAvailablePublishers() {
-  const allLoadedRows = qbState.dbCache['국어'] || [];
+  const allLoadedRows = _qbGetLoadedRows('국어', qbState.grade);
+  if (_qbIsMidKorGrade(qbState.grade)) {
+    const midDefault = ['천재교육(노)', '천재교육(정)'];
+    const fromDb = allLoadedRows
+      .filter(q => !qbState.course || q.course === qbState.course)
+      .map(q => q.publisher)
+      .filter(Boolean);
+    return Array.from(new Set([...midDefault, ...fromDb]));
+  }
   const fromDb = allLoadedRows
     .filter(q => !qbState.course || !allLoadedRows.some(x => x.course === qbState.course) || q.course === qbState.course)
     .map(q => q.publisher)
@@ -904,6 +973,27 @@ function _qbGetKorAvailablePublishers() {
   });
 }
 
+function _qbGetMidKorUnitMajors() {
+  const rows = _qbGetLoadedRows('국어', qbState.grade);
+  const avail = _qbGetKorAvailablePublishers();
+  const targetPub = (qbState.publisher && qbState.publisher !== '전체') ? qbState.publisher : (avail[0] || '천재교육(노)');
+  const unitSet = new Set();
+  for (const q of rows) {
+    if (qbState.course && q.course !== qbState.course) continue;
+    if (targetPub && (q.publisher || '') !== targetPub) continue;
+    if (q.unit) unitSet.add(q.unit);
+  }
+  const sortedUnits = Array.from(unitSet).sort((a, b) => a.localeCompare(b, 'ko'));
+  const groups = new Map();
+  for (const u of sortedUnits) {
+    const m = u.match(/^(\d+)-\(/);
+    const majorKey = m ? `${m[1]}단원` : '기타 단원';
+    if (!groups.has(majorKey)) groups.set(majorKey, []);
+    groups.get(majorKey).push(u);
+  }
+  return Array.from(groups.entries()).map(([major, subs]) => ({ major, subs }));
+}
+
 function _qbGetKorUnitMajorsRaw() {
   const courseMap = QB_KOR_PUBLISHER_UNITS[qbState.course];
   const avail = _qbGetKorAvailablePublishers();
@@ -914,7 +1004,7 @@ function _qbGetKorUnitMajorsRaw() {
 
 function _qbGetUnitNodeMap() {
   const map = {};
-  if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
+  if (qbState.subject === '국어' && qbState.treeMode === 'unit' && !_qbIsMidKorGrade()) {
     for (const m of _qbGetKorUnitMajorsRaw()) {
       for (const n of (m.nodes || [])) {
         map[n.label] = n;
@@ -937,6 +1027,7 @@ function _qbMatchQuestionToUnitNode(q, node) {
 
 function _qbGetCurrentMajors() {
   if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
+    if (_qbIsMidKorGrade()) return _qbGetMidKorUnitMajors();
     return _qbGetKorUnitMajorsRaw().map(m => ({
       major: m.major,
       subs: (m.nodes || []).map(n => n.label)
@@ -956,10 +1047,11 @@ function _qbGetAvailableCourses() {
 }
 
 function _qbGetBasePoolForCounts(subject = qbState.subject) {
-  const all = qbState.dbCache[subject] || (QB_BUILTIN_BANK[subject] || []).map((r, i) => _qbNormalizeRow(r, i));
-  const hasCourseMatches = !!(qbState.course && all.some(q => q.course === qbState.course));
-  const hasModernVerified = all.some(q => (!hasCourseMatches || q.course === qbState.course) && Number(q.exam_year) >= 2023);
-  return all.filter(q => {
+  const all = _qbGetLoadedRows(subject, qbState.grade);
+  const fallback = all.length ? all : (subject === '국어' && _qbIsMidKorGrade() ? [] : (QB_BUILTIN_BANK[subject] || []).map((r, i) => _qbNormalizeRow(r, i)));
+  const hasCourseMatches = !!(qbState.course && fallback.some(q => q.course === qbState.course));
+  const hasModernVerified = fallback.some(q => (!hasCourseMatches || q.course === qbState.course) && Number(q.exam_year) >= 2023);
+  return fallback.filter(q => {
     if (hasCourseMatches && q.course !== qbState.course) return false;
     if (hasModernVerified && !(Number(q.exam_year) >= 2023)) return false;
     if (qbState.publisher && qbState.publisher !== '전체' && (q.publisher || '') !== qbState.publisher) return false;
@@ -970,6 +1062,9 @@ function _qbGetBasePoolForCounts(subject = qbState.subject) {
 function _qbCountSubMatches(subLabel, basePool, nodeMap) {
   if (!Array.isArray(basePool) || !basePool.length) return 0;
   if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
+    if (_qbIsMidKorGrade()) {
+      return basePool.filter(q => q.unit === subLabel).length;
+    }
     const node = nodeMap[subLabel];
     if (!node) return 0;
     return basePool.filter(q => _qbMatchQuestionToUnitNode(q, node)).length;
@@ -1027,12 +1122,13 @@ function _qbSourceBadge(q) {
 }
 
 function _qbGetMatchingPool(subject = qbState.subject) {
-  const all = qbState.dbCache[subject] || (QB_BUILTIN_BANK[subject] || []).map((r, i) => _qbNormalizeRow(r, i));
+  const loaded = _qbGetLoadedRows(subject, qbState.grade);
+  const all = loaded.length ? loaded : (subject === '국어' && _qbIsMidKorGrade() ? [] : (QB_BUILTIN_BANK[subject] || []).map((r, i) => _qbNormalizeRow(r, i)));
   const hasCourseMatches = !!(qbState.course && all.some(q => q.course === qbState.course));
   const hasModernVerified = all.some(q => (!hasCourseMatches || q.course === qbState.course) && Number(q.exam_year) >= 2023);
   return all.filter(q => {
     if (hasCourseMatches && q.course !== qbState.course) return false;
-    // 2022 개정 선별·검수 문항(2023·2025)이 존재하는 과정은 구버전(exam_year=null) 문항 자동 제외
+    // 2022 개정 선별·검수 문항(2023·2025·2026)이 존재하는 과정은 구버전(exam_year=null) 문항 자동 제외
     if (hasModernVerified && !(Number(q.exam_year) >= 2023)) return false;
     if (qbState.publisher && qbState.publisher !== '전체' && (q.publisher || '') !== qbState.publisher) return false;
     if (qbState.selectedLevels.length && !qbState.selectedLevels.includes(q.level)) return false;
@@ -1044,9 +1140,13 @@ function _qbGetMatchingPool(subject = qbState.subject) {
     }
     if (qbState.selectedSubs.length) {
       if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
-        const nodeMap = _qbGetUnitNodeMap();
-        const nodes = qbState.selectedSubs.map(lbl => nodeMap[lbl]).filter(Boolean);
-        if (nodes.length && !nodes.some(n => _qbMatchQuestionToUnitNode(q, n))) return false;
+        if (_qbIsMidKorGrade()) {
+          if (!qbState.selectedSubs.includes(q.unit)) return false;
+        } else {
+          const nodeMap = _qbGetUnitNodeMap();
+          const nodes = qbState.selectedSubs.map(lbl => nodeMap[lbl]).filter(Boolean);
+          if (nodes.length && !nodes.some(n => _qbMatchQuestionToUnitNode(q, n))) return false;
+        }
       } else if (q.sub_unit) {
         if (!qbState.selectedSubs.includes(q.sub_unit)) return false;
       } else {
@@ -1142,13 +1242,20 @@ async function qbSelectSubject(subj) {
   renderQuestionBank();
 }
 
-function qbSelectGrade(g) {
+async function qbSelectGrade(g) {
   qbState.grade = g;
   qbState.publisher = '전체';
   qbState.selectedSubs = [];
   qbState.expandedMajors = {};
   _qbSyncDefaultCourse();
+  if (qbState.subject === '국어' && _qbIsMidKorGrade(g) && qbState.treeMode === 'unit') {
+    qbState.publisher = '천재교육(노)';
+  }
   renderQuestionBank();
+  if (qbState.subject === '국어') {
+    await _qbFetchSubjectQuestions('국어', g);
+    renderQuestionBank();
+  }
 }
 
 function qbSelectCourse(c) {
@@ -1562,7 +1669,7 @@ function qbShuffleDraft() {
 }
 
 function qbReplaceWithCandidate(candId) {
-  const all = qbState.dbCache[qbState.subject] || [];
+  const all = _qbGetLoadedRows(qbState.subject, qbState.grade);
   const cand = all.find(q => q.id === candId);
   if (!cand || !qbState.draftQuestions[qbState.activeQIdx]) return;
   qbState.draftQuestions[qbState.activeQIdx] = _qbNormalizeRow(cand, qbState.activeQIdx);
@@ -1571,7 +1678,7 @@ function qbReplaceWithCandidate(candId) {
 }
 
 function qbAddCandidate(candId) {
-  const all = qbState.dbCache[qbState.subject] || [];
+  const all = _qbGetLoadedRows(qbState.subject, qbState.grade);
   const cand = all.find(q => q.id === candId);
   if (!cand) return;
   qbState.draftQuestions.push(_qbNormalizeRow(cand, qbState.draftQuestions.length));
@@ -1815,7 +1922,7 @@ function _qbRenderStep1() {
   const courses = _qbGetAvailableCourses();
   const majors = _qbGetCurrentMajors();
   const pool = _qbGetMatchingPool(qbState.subject);
-  const allLoadedRows = qbState.dbCache[qbState.subject] || [];
+  const allLoadedRows = _qbGetLoadedRows(qbState.subject, qbState.grade);
   const allLoaded = allLoadedRows.length;
   const usingBuiltin = allLoaded > 0 && allLoaded <= 12 && !allLoadedRows.some(q => /^[0-9a-f]{8}-/i.test(String(q.id || '')));
   const isKor = qbState.subject === '국어';
@@ -1854,12 +1961,13 @@ function _qbRenderStep1() {
             <h2 class="text-sm font-black text-[#1A365D]">${isKor ? (qbState.treeMode === 'unit' ? '단원별 트리 선택' : '내용별 트리 선택') : '단원 트리 선택'} <span class="text-xs font-semibold text-slate-400">(${qbState.selectedSubs.length ? `${qbState.selectedSubs.length}개 선택됨` : '미선택 시 전체'})</span></h2>
             <div class="flex flex-wrap items-center gap-1.5">
               <select onchange="qbSelectGrade(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
-                ${['고1', '고2', '고3', '중등'].map(g => `<option value="${g}" ${qbState.grade === g ? 'selected' : ''}>${g}</option>`).join('')}
+                ${(isKor ? ['고1', '고2', '고3', '중1', '중2', '중3'] : ['고1', '고2', '고3', '중등']).map(g => `<option value="${g}" ${qbState.grade === g ? 'selected' : ''}>${g}</option>`).join('')}
               </select>
               ${isKor ? `
                 <div class="flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 border border-slate-200">
-                  <button type="button" onclick="qbSelectCourse('공통국어1')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.course === '공통국어1' ? 'bg-[#1A365D] text-white shadow-xs' : 'text-slate-600 hover:text-[#1A365D]'}">공통국어1</button>
-                  <button type="button" onclick="qbSelectCourse('공통국어2')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.course === '공통국어2' ? 'bg-[#1A365D] text-white shadow-xs' : 'text-slate-600 hover:text-[#1A365D]'}">공통국어2</button>
+                  ${(courses.length ? courses : ['공통국어1', '공통국어2']).map(c => `
+                    <button type="button" onclick="qbSelectCourse('${_qbEscape(c)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.course === c ? 'bg-[#1A365D] text-white shadow-xs' : 'text-slate-600 hover:text-[#1A365D]'}">${_qbEscape(c)}</button>
+                  `).join('')}
                   <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
                   <button type="button" onclick="qbSelectTreeMode('unit')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'unit' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-[#0095C2]'}">단원별</button>
                   <button type="button" onclick="qbSelectTreeMode('content')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'content' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-[#0095C2]'}">내용별</button>
@@ -2032,7 +2140,7 @@ function _qbRenderStep1() {
 function _qbRenderStep2() {
   const qs = qbState.draftQuestions;
   const activeQ = qs[qbState.activeQIdx];
-  const all = qbState.dbCache[qbState.subject] || [];
+  const all = _qbGetLoadedRows(qbState.subject, qbState.grade);
   const usedIds = new Set(qs.map(q => q.id));
   const isAdm = typeof isAdminUser === 'function' && isAdminUser();
 
