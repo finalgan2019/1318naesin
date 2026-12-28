@@ -304,7 +304,7 @@ function _lmSubjectColor(subj) {
 // ==========================================
 function openLectureMode(workbookId, startIndex = 0) {
   if (typeof getQbWorkbookById !== 'function') {
-    alert('학습지 데이터를 찾을 수 없습니다.');
+    alert('평가지 데이터를 찾을 수 없습니다.');
     return;
   }
   const wb = getQbWorkbookById(workbookId);

@@ -1,8 +1,8 @@
 /**
  * 1318내신닷컴 - 전과목 문제은행 스튜디오 (js/qbank.js)
  * - 독자 디자인 (딥 네이비 #1A365D · 시안 #00B0E1 · 틸 #0D9488)
- * - 심플 상단 바: [내 학습지] | [+ 학습지 만들기]
- * - 3단계 학습지 제작 위저드 (1. 과목·단원 → 2. 문항 구성·교체 → 3. 설정·저장)
+ * - 심플 상단 바: [내 평가지] | [+ 새 평가지 만들기]
+ * - 3단계 평가지 제작 위저드 (1. 과목·단원 → 2. 문항 구성·교체 → 3. 설정·저장)
  * - Supabase questions 테이블 실시간 연동 + 전과목 고품질 기본 문항 내장
  */
 
@@ -106,6 +106,238 @@ const QB_UNIT_TREE = {
         { major: '2. 근대 국민 국가 수립 운동', subs: ['개항과 개화 정책', '동학 농민 운동과 갑오개혁', '대한 제국과 애국 계몽'] }
       ]
     }
+  }
+};
+
+// 2022 개정 공통국어 9개 출판사별 교과서 대단원·소단원 트리 (단원별 선택용)
+const QB_KOR_DEFAULT_PUBLISHERS = [
+  '미래엔(신유식)', '비상(강호영)', '비상(박영민)', '동아(최두호)',
+  '창비', '천재(김수학)', '천재(김종철)', '지학사', '해냄에듀'
+];
+
+const QB_KOR_COMMON2_FALLBACK = [
+  { major: '1단원. 한국 문학의 흐름과 성찰', nodes: [
+    { label: '(1) 고전 시가 (향가·고려가요·시조)', keywords: ['향가', '고려가요', '시조', '가시리', '청산별곡', '제망매가'], subUnits: ['고전시가와 시조·가사'] },
+    { label: '(2) 조선 가사와 판소리계 소설', keywords: ['가사', '판소리', '춘향전', '심청전', '홍길동전', '유충렬전', '속미인곡', '관동별곡'], subUnits: ['고전시가와 시조·가사', '고전소설과 서사 갈래'] }
+  ]},
+  { major: '2단원. 논증과 매체 비평', nodes: [
+    { label: '(1) 논증 평가와 주제 통합적 읽기', keywords: ['논증', '타당성', '비판적', '연역', '귀납'], subUnits: ['비판적·주제 통합적 읽기', '사실적·추론적 읽기'] },
+    { label: '(2) 매체 비평과 복합양식 텍스트', keywords: ['매체', '복합양식', '광고', '뉴스'], subUnits: ['매체 자료의 수용과 생산'] }
+  ]},
+  { major: '3단원. 문법 요소와 국어사', nodes: [
+    { label: '(1) 높임·시간·피동·사동 표현', keywords: ['높임', '시간', '피동', '사동', '인용', '문법 요소'], subUnits: ['문장·담화와 문법 요소'] },
+    { label: '(2) 중세 국어의 특징', keywords: ['중세 국어', '세종어제', '훈민정음', '아래아', '이어적기'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] }
+  ]},
+  { major: '4단원. 설득과 소통의 화법·작문', nodes: [
+    { label: '(1) 협상·토론과 설득 전략', keywords: ['협상', '토론', '설득', '반론', '입론'], subUnits: ['대화의 원리와 발표·토론·협상'] },
+    { label: '(2) 보고·논증 글쓰기와 윤리', keywords: ['글쓰기', '고쳐쓰기', '윤리', '보고서'], subUnits: ['상황에 맞는 글쓰기와 고쳐쓰기'] }
+  ]}
+];
+
+const QB_KOR_PUBLISHER_UNITS = {
+  '공통국어1': {
+    '미래엔(신유식)': [
+      { major: '1단원. 문학의 향기', nodes: [
+        { label: '(1) 서정 갈래 · 산수유나무의 농사', keywords: ['산수유나무', '문태준', '연두에 울다', '봄꽃'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 서사 갈래 · 카메라와 워커', keywords: ['카메라와 워커', '박완서'], subUnits: ['현대소설 서술과 인물·갈등'] },
+        { label: '(3) 극 갈래 · 동주', keywords: ['동주', '신연식', '감성적 기계', '감상적 기계'], subUnits: ['수필·극 갈래와 문학의 수용'] },
+        { label: '(4) 교술 갈래 · 풀 비린내에 대하여', keywords: ['풀 비린내', '나희덕'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '2단원. 따뜻한 말과 글', nodes: [
+        { label: '(1) 공감하며 소통하기', keywords: ['공감', '대화', '경청', '협력 원리'], subUnits: ['대화의 원리와 발표·토론·협상'] },
+        { label: '(2) 함께하는 국어생활', keywords: ['국어생활', '글쓰기', '매체', '소통'], subUnits: ['상황에 맞는 글쓰기와 고쳐쓰기', '매체 자료의 수용과 생산'] }
+      ]},
+      { major: '3단원. 올바른 언어생활', nodes: [
+        { label: '(1) 음운의 변동', keywords: ['음운', '비음화', '유음화', '구개음화', '된소리', '축약', '탈락', '첨가'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] },
+        { label: '(2) 상황에 맞게 표현하기', keywords: ['높임', '피동', '사동', '시간 표현', '인용', '문법 요소', '품사'], subUnits: ['문장·담화와 문법 요소', '품사와 단어·어휘의 특성'] }
+      ]},
+      { major: '4단원. 민주 시민의 대화', nodes: [
+        { label: '(1) 논증 파악하며 읽기 · 고래를 춤추게 하는 것은', keywords: ['고래', '장대익', '논증', '연역', '귀납'], subUnits: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기'] },
+        { label: '(2) 논증하고 토론하기 · 난민 인정률', keywords: ['난민', '토론', '입론', '반론', '논제'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]}
+    ],
+    '비상(강호영)': [
+      { major: '1단원. 소통으로 커지는 세상', nodes: [
+        { label: '(1) 방문객 (정현종)', keywords: ['방문객', '정현종', '뿌리에게', '연두에 울다'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 함께 읽고 매체로 소통하기', keywords: ['매체', '함께 읽', '소통'], subUnits: ['매체 자료의 수용과 생산', '사실적·추론적 읽기'] }
+      ]},
+      { major: '2단원. 문학이 그린 네 가지 색깔', nodes: [
+        { label: '(1) 수라 (백석)', keywords: ['수라', '백석', '남신의주'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 엇박자 D (김중혁)', keywords: ['엇박자', '김중혁', '미스터 방', '홍계월전'], subUnits: ['현대소설 서술과 인물·갈등', '고전소설과 서사 갈래'] },
+        { label: '(3) 파수꾼 (이강백)', keywords: ['파수꾼', '이강백'], subUnits: ['수필·극 갈래와 문학의 수용'] },
+        { label: '(4) 선의를 믿는 것의 어려움 (김금희)', keywords: ['선의', '김금희', '이옥설', '암소'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '3단원. 일상을 보는 예리한 눈', nodes: [
+        { label: '(1) 투표를 안 해도 될까 (손혜정)', keywords: ['투표', '손혜정', '비판적', '논증'], subUnits: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기'] },
+        { label: '(2) 매체가 비추는 세계', keywords: ['매체', '광고', '기사', '뉴스'], subUnits: ['매체 자료의 수용과 생산'] }
+      ]},
+      { major: '4단원. 빛나는 언어생활', nodes: [
+        { label: '(1) 음운의 변동', keywords: ['음운', '비음화', '유음화', '구개음화', '된소리', '맞춤법', '발음'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] },
+        { label: '(2) 문법 요소와 어휘의 활용', keywords: ['높임', '피동', '인용', '시간', '품사', '문법'], subUnits: ['문장·담화와 문법 요소', '품사와 단어·어휘의 특성'] },
+        { label: '(3) 마음을 잇는 대화', keywords: ['대화', '공감', '협상', '발표'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]},
+      { major: '5단원. 생각의 힘을 키우는 설득', nodes: [
+        { label: '(1) 채식의 날 토론', keywords: ['채식', '토론', '반론', '입론'], subUnits: ['대화의 원리와 발표·토론·협상'] },
+        { label: '(2) 공동체를 위한 글 쓰기', keywords: ['글쓰기', '고쳐쓰기', '건의', '설득'], subUnits: ['상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ]}
+    ],
+    '비상(박영민)': [
+      { major: '1단원. 네 가지 빛깔로 만나는 문학', nodes: [
+        { label: '(1) 서정 갈래 · 산속에서 / 연필로 쓰기', keywords: ['산속에서', '연필로 쓰기', '나희덕', '정진규', '무서운 시간', '추억에서', '깃발'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 서사 갈래 · 관내 분실', keywords: ['관내 분실', '김초엽', '돌다리'], subUnits: ['현대소설 서술과 인물·갈등'] },
+        { label: '(3) 극 갈래 · 결혼', keywords: ['결혼', '이강백'], subUnits: ['수필·극 갈래와 문학의 수용'] },
+        { label: '(4) 교술 갈래 · 화단', keywords: ['화단', '이태준', '광화문', '논어'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '2단원. 품격을 높이는 언어생활', nodes: [
+        { label: '(1) 음운의 변동', keywords: ['음운', '발음', '맞춤법'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] },
+        { label: '(2) 공동체와 의사소통 · 말을 걸어 봐요', keywords: ['말을 걸어', '공선옥', '대화', '소통', '문법'], subUnits: ['대화의 원리와 발표·토론·협상', '문장·담화와 문법 요소'] }
+      ]},
+      { major: '3단원. 소통으로 엮는 삶', nodes: [
+        { label: '(1) 문학으로 소통하기 · 길', keywords: ['길', '윤동주'], subUnits: ['현대시 화자와 표현', '고전시가와 시조·가사'] },
+        { label: '(2) 독서, 삶의 길 찾기', keywords: ['독서', '읽기'], subUnits: ['사실적·추론적 읽기'] }
+      ]},
+      { major: '4단원. 세상을 밝히는 논증의 기술', nodes: [
+        { label: '(1) 비판적 읽기와 주체적 수용 · 동물도 권리가 있을까', keywords: ['동물', '권리', '반려동물', '논증'], subUnits: ['비판적·주제 통합적 읽기'] },
+        { label: '(2) 토론으로 해결 방안 탐색하기', keywords: ['토론', '쟁점', '논제'], subUnits: ['대화의 원리와 발표·토론·협상', '상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ]}
+    ],
+    '동아(최두호)': [
+      { major: '1단원. 함께 나누는 국어', nodes: [
+        { label: '(1) 문학과 소통 · 숲 / 깊은 흙', keywords: ['숲', '깊은 흙', '정희성', '정현종', '연두에 울다'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 매체와 소통', keywords: ['매체', '소통'], subUnits: ['매체 자료의 수용과 생산'] },
+        { label: '(3) 진로와 소통', keywords: ['진로', '독서', '읽기'], subUnits: ['사실적·추론적 읽기'] }
+      ]},
+      { major: '2단원. 문학의 네 가지 갈래', nodes: [
+        { label: '(1) 서정 갈래 · 푸른 밤', keywords: ['푸른 밤', '유리창', '모란이 피기까지는', '남신의주', '성북동', '만흥'], subUnits: ['현대시 화자와 표현', '고전시가와 시조·가사'] },
+        { label: '(2) 서사 갈래 · 돌다리', keywords: ['돌다리', '이태준', '유충렬전'], subUnits: ['현대소설 서술과 인물·갈등', '고전소설과 서사 갈래'] },
+        { label: '(3) 극 갈래 · 우리들의 블루스', keywords: ['블루스', '노희경'], subUnits: ['수필·극 갈래와 문학의 수용'] },
+        { label: '(4) 교술 갈래 · 이상한 관상가와의 대화', keywords: ['관상가', '이규보', '패강랭'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '3단원. 논리적인 말과 글', nodes: [
+        { label: '(1) 쟁점과 토론', keywords: ['쟁점', '토론'], subUnits: ['대화의 원리와 발표·토론·협상'] },
+        { label: '(2) 논증과 글쓰기', keywords: ['논증', '비판적', '글쓰기'], subUnits: ['비판적·주제 통합적 읽기', '상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ]},
+      { major: '4단원. 올바른 국어 생활', nodes: [
+        { label: '(1) 올바른 발음과 표기', keywords: ['음운', '발음', '맞춤법'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] },
+        { label: '(2) 올바른 문법과 표현', keywords: ['문법', '높임', '피동', '품사'], subUnits: ['문장·담화와 문법 요소', '품사와 단어·어휘의 특성'] },
+        { label: '(3) 올바른 대화와 소통', keywords: ['대화', '공감', '예절'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]}
+    ],
+    '창비': [
+      { major: '1단원. 문학 소통과 개성적 표현', nodes: [
+        { label: '(1) 나는 오늘 (오은)', keywords: ['나는 오늘', '오은', '첫사랑', '꽃 피는 해안선', '물오리'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 브로콜리 펀치 (이유리)', keywords: ['브로콜리', '이유리'], subUnits: ['현대소설 서술과 인물·갈등'] },
+        { label: '(3) 소곤소곤 (외우기로 해요 / 수어로 비밀 말하기)', keywords: ['외우기로', '수어', '이길보라'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '2단원. 슬기로운 국어생활', nodes: [
+        { label: '(1) 음운 변동', keywords: ['음운', '발음', '맞춤법'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] },
+        { label: '(2) 문법 요소와 어휘', keywords: ['높임', '시간', '피동', '인용', '품사'], subUnits: ['문장·담화와 문법 요소', '품사와 단어·어휘의 특성'] },
+        { label: '(3) 대화 예절과 책임감 있는 국어 생활', keywords: ['대화', '예절', '소통'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]},
+      { major: '3단원. 세상과 만나는 말과 글', nodes: [
+        { label: '(1) 인간은 동물의 동반자가 될 수 있을까 / 팻 숍', keywords: ['동물', '동반자', '공존', '팻 숍', '푸드'], subUnits: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기'] },
+        { label: '(2) 교실 CCTV 설치 토론', keywords: ['CCTV', '시시티브이', '토론'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]},
+      { major: '4단원. 문학의 갈래', nodes: [
+        { label: '(1) 서정 갈래 · 뿌리에게', keywords: ['뿌리에게', '나희덕'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 서사 갈래 · 아홉 켤레의 구두로 남은 사내', keywords: ['아홉 켤레', '구두', '윤흥길', '돌다리'], subUnits: ['현대소설 서술과 인물·갈등'] },
+        { label: '(3) 극 갈래 · 불편한 편의점', keywords: ['불편한 편의점', '김호연'], subUnits: ['수필·극 갈래와 문학의 수용'] },
+        { label: '(4) 교술 갈래 · 수오재기', keywords: ['수오재기', '정약용', '아홉 번 강'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '5단원. 함께 읽고 더불어 살아가기', nodes: [
+        { label: '(1) 나만의 지도를 그리는 법', keywords: ['지도', '정재승', '유혹하는 글쓰기'], subUnits: ['사실적·추론적 읽기', '상황에 맞는 글쓰기와 고쳐쓰기'] },
+        { label: '(2) 문해력 위기의 또 다른 배경', keywords: ['문해력', '매체'], subUnits: ['비판적·주제 통합적 읽기', '매체 자료의 수용과 생산'] }
+      ]}
+    ],
+    '천재(김수학)': [
+      { major: '1단원. 함께 소통하는 기쁨', nodes: [
+        { label: '(1) 문학으로 소통하기', keywords: ['내가 사랑하는 사람', '연두에 울다', '남신의주', '나무에 깃들여'], subUnits: ['현대시 화자와 표현', '고전시가와 시조·가사'] },
+        { label: '(2) 존중하고 배려하며 소통하기', keywords: ['존중', '배려', '대화'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]},
+      { major: '2단원. 삶을 비추는 언어', nodes: [
+        { label: '(1) 올바른 발음과 표기', keywords: ['음운', '발음', '맞춤법'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] },
+        { label: '(2) 다원화 사회에서의 국어생활', keywords: ['다원화', '매체', '소통'], subUnits: ['매체 자료의 수용과 생산', '사실적·추론적 읽기'] },
+        { label: '(3) 견해를 표현하는 글 쓰기', keywords: ['견해', '글쓰기', '고쳐쓰기'], subUnits: ['상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ]},
+      { major: '3단원. 문학의 네 가지 빛깔', nodes: [
+        { label: '(1) 땅끝', keywords: ['땅끝', '나희덕'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 미스터 방', keywords: ['미스터 방', '채만식', '이생규장전'], subUnits: ['현대소설 서술과 인물·갈등', '고전소설과 서사 갈래'] },
+        { label: '(3) 나빌레라', keywords: ['나빌레라', '원고지', '만선'], subUnits: ['수필·극 갈래와 문학의 수용'] },
+        { label: '(4) 이와 개에 관한 명상', keywords: ['이와 개', '차마설', '수평 자세'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '4단원. 마음을 움직이는 말과 글', nodes: [
+        { label: '(1) 문법 요소와 어휘의 표현 효과', keywords: ['문법', '높임', '피동', '품사'], subUnits: ['문장·담화와 문법 요소', '품사와 단어·어휘의 특성'] },
+        { label: '(2) 논증의 타당성 평가하며 읽기', keywords: ['논증', '타당성', '비판적'], subUnits: ['비판적·주제 통합적 읽기', '사실적·추론적 읽기'] },
+        { label: '(3) 논증하며 토론하기', keywords: ['토론', '반론', '입론'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]}
+    ],
+    '천재(김종철)': [
+      { major: '1단원. 함께 나누는 언어', nodes: [
+        { label: '(1) 공동체와 언어', keywords: ['공동체', '언어', '문법', '품사'], subUnits: ['문장·담화와 문법 요소', '품사와 단어·어휘의 특성'] },
+        { label: '(2) 문학 소통과 매체', keywords: ['매체', '고용브리핑', '에드몽'], subUnits: ['매체 자료의 수용과 생산'] }
+      ]},
+      { major: '2단원. 품격 있는 언어생활', nodes: [
+        { label: '(1) 올바른 발음', keywords: ['음운', '발음', '맞춤법'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] },
+        { label: '(2) 존중하고 배려하는 대화', keywords: ['대화', '존중', '배려'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]},
+      { major: '3단원. 문학의 여러 얼굴', nodes: [
+        { label: '(1) 나무의 꿈', keywords: ['나무의 꿈', '희망의 거처'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 배반의 여름', keywords: ['배반의 여름', '박완서'], subUnits: ['현대소설 서술과 인물·갈등'] },
+        { label: '(3) 이상한 변호사 우영우', keywords: ['우영우'], subUnits: ['수필·극 갈래와 문학의 수용'] },
+        { label: '(4) 교술 갈래 · 왜려설 / 필설', keywords: ['왜려설', '필설'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '4단원. 읽고 사고하고 표현하고', nodes: [
+        { label: '(1) 논리적으로 읽고 쓰기', keywords: ['야망', '네이처', '파란 하늘', '논증', '읽기'], subUnits: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기', '상황에 맞는 글쓰기와 고쳐쓰기'] },
+        { label: '(2) 논증을 구성하여 토론하기', keywords: ['토론', '논증'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]}
+    ],
+    '지학사': [
+      { major: '1단원. 문학의 다채로움을 즐기는 생활', nodes: [
+        { label: '(1) 서정 갈래 · 배를 매며', keywords: ['배를 매며', '장석남', '첫사랑', '나룻배', '나무'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 서사 갈래 · 봄·봄', keywords: ['봄·봄', '봄봄', '김유정'], subUnits: ['현대소설 서술과 인물·갈등'] },
+        { label: '(3) 극 갈래 · 기적', keywords: ['기적', '원고지'], subUnits: ['수필·극 갈래와 문학의 수용'] },
+        { label: '(4) 교술 갈래 · 풀 비린내에 대하여', keywords: ['풀 비린내', '나희덕'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '2단원. 다변화 시대, \'나\'의 길 찾기', nodes: [
+        { label: '(1) 진로 탐색을 위한 독서', keywords: ['진로', '독서'], subUnits: ['사실적·추론적 읽기'] },
+        { label: '(2) 다양한 색깔을 존중하는 사회 · 언어의 높이뛰기', keywords: ['높이뛰기', '신지영', '다양'], subUnits: ['비판적·주제 통합적 읽기'] }
+      ]},
+      { major: '3단원. 바르고 슬기로운 우리말 사용', nodes: [
+        { label: '(1) 올바른 발음과 표기', keywords: ['음운', '발음', '맞춤법'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] },
+        { label: '(2) 대화의 원리', keywords: ['대화', '협력', '공손'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]},
+      { major: '4단원. 논리적으로 소통하는 힘', nodes: [
+        { label: '(1) 세상을 보는 눈, 논리', keywords: ['초연결', '논리', '논증'], subUnits: ['비판적·주제 통합적 읽기'] },
+        { label: '(2) 더 나은 사회를 위한 토론', keywords: ['백신', '토론', '지식 재산권'], subUnits: ['대화의 원리와 발표·토론·협상'] }
+      ]},
+      { major: '5단원. 언어와 매체를 활용한 표현', nodes: [
+        { label: '(1) 문법 요소와 어휘의 표현 효과', keywords: ['문법', '높임', '피동', '품사'], subUnits: ['문장·담화와 문법 요소', '품사와 단어·어휘의 특성'] },
+        { label: '(2) 매체를 활용한 세상 보기', keywords: ['매체', '글쓰기'], subUnits: ['매체 자료의 수용과 생산', '상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ]}
+    ],
+    '해냄에듀': [
+      { major: '1단원. 만남과 설렘', nodes: [
+        { label: '(1) 문학으로 마음 열기', keywords: ['만남', '설렘', '시'], subUnits: ['현대시 화자와 표현'] },
+        { label: '(2) 대화, 공감과 소통', keywords: ['대화', '공감', '소통'], subUnits: ['대화의 원리와 발표·토론·협상'] },
+        { label: '(3) 꿈을 찾는 책 읽기', keywords: ['독서', '책 읽기'], subUnits: ['사실적·추론적 읽기'] }
+      ]},
+      { major: '2단원. 문학으로 만나는 다양한 삶', nodes: [
+        { label: '(1) 서정 갈래의 이해', keywords: ['서정', '화자', '심상'], subUnits: ['현대시 화자와 표현', '고전시가와 시조·가사'] },
+        { label: '(2) 서사 갈래의 이해', keywords: ['서사', '소설', '서술자'], subUnits: ['현대소설 서술과 인물·갈등', '고전소설과 서사 갈래'] },
+        { label: '(3) 극 갈래의 이해', keywords: ['희곡', '시나리오', '극'], subUnits: ['수필·극 갈래와 문학의 수용'] },
+        { label: '(4) 교술 갈래의 이해', keywords: ['수필', '교술', '설'], subUnits: ['수필·극 갈래와 문학의 수용'] }
+      ]},
+      { major: '3단원. 더 나은 세상을 위하여', nodes: [
+        { label: '(1) 생각을 넓히는 글 읽기', keywords: ['논증', '귀납', '연역', '비판적'], subUnits: ['사실적·추론적 읽기', '비판적·주제 통합적 읽기'] },
+        { label: '(2) 서로의 관점을 이해하며 토론하기', keywords: ['토론', '관점', '반론'], subUnits: ['대화의 원리와 발표·토론·협상'] },
+        { label: '(3) 나의 의견을 글로 표현하기', keywords: ['글쓰기', '고쳐쓰기'], subUnits: ['상황에 맞는 글쓰기와 고쳐쓰기'] }
+      ]},
+      { major: '4단원. 슬기로운 언어생활', nodes: [
+        { label: '(1) 우리말 소리의 변화', keywords: ['음운', '비음화', '유음화', '최소대립쌍', '발음', '맞춤법'], subUnits: ['음운 체계와 음운 변동', '한글 맞춤법과 표준 발음'] },
+        { label: '(2) 우리말의 문법 요소와 어휘 표현', keywords: ['문법', '높임', '피동', '품사'], subUnits: ['문장·담화와 문법 요소', '품사와 단어·어휘의 특성'] },
+        { label: '(3) 함께하는 국어 생활', keywords: ['국어 생활', '매체'], subUnits: ['매체 자료의 수용과 생산'] }
+      ]}
+    ]
   }
 };
 
@@ -310,6 +542,7 @@ const qbState = {
   subject: '과학',
   grade: '고1',
   course: '통합과학1',
+  treeMode: 'content', // 'unit' | 'content'
   publisher: '전체',
   selectedSubs: [], // ['자연의 시간과 공간 규모', ...]
   expandedMajors: {},
@@ -376,7 +609,7 @@ function _qbSaveWorkbooks() {
   } catch (e) {
     console.warn('학습지 저장 실패:', e);
     if (typeof showToast === 'function') {
-      showToast('브라우저 저장 공간이 부족해 저장에 실패했습니다. 불필요한 학습지를 삭제해 주세요.', 'error');
+      showToast('브라우저 저장 공간이 부족해 저장에 실패했습니다. 불필요한 평가지를 삭제해 주세요.', 'error');
     }
   }
 }
@@ -560,7 +793,7 @@ async function _qbEnsureInitialWorkbooks() {
     {
       id: 'wb_seed_kr_1',
       title: '[공통국어1] 필수 문학·음운 5선',
-      subtitle: '지문 포함 강의모드 체험 학습지',
+      subtitle: '지문 포함 강의모드 체험 평가지',
       subject: '국어',
       grade: '고1',
       course: '공통국어1',
@@ -654,7 +887,61 @@ function _qbSyncDefaultCourse() {
   }
 }
 
+function _qbGetKorAvailablePublishers() {
+  const allLoadedRows = qbState.dbCache['국어'] || [];
+  const fromDb = allLoadedRows
+    .filter(q => !qbState.course || !allLoadedRows.some(x => x.course === qbState.course) || q.course === qbState.course)
+    .map(q => q.publisher)
+    .filter(Boolean);
+  const merged = Array.from(new Set([...QB_KOR_DEFAULT_PUBLISHERS, ...fromDb]));
+  return merged.sort((a, b) => {
+    const ia = QB_KOR_DEFAULT_PUBLISHERS.indexOf(a);
+    const ib = QB_KOR_DEFAULT_PUBLISHERS.indexOf(b);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return a.localeCompare(b);
+  });
+}
+
+function _qbGetKorUnitMajorsRaw() {
+  const courseMap = QB_KOR_PUBLISHER_UNITS[qbState.course];
+  const avail = _qbGetKorAvailablePublishers();
+  const targetPub = (qbState.publisher && qbState.publisher !== '전체') ? qbState.publisher : (avail[0] || '미래엔(신유식)');
+  if (courseMap && courseMap[targetPub]) return courseMap[targetPub];
+  return QB_KOR_COMMON2_FALLBACK;
+}
+
+function _qbGetUnitNodeMap() {
+  const map = {};
+  if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
+    for (const m of _qbGetKorUnitMajorsRaw()) {
+      for (const n of (m.nodes || [])) {
+        map[n.label] = n;
+      }
+    }
+  }
+  return map;
+}
+
+function _qbMatchQuestionToUnitNode(q, node) {
+  if (!q || !node) return false;
+  const hay = `${q.passage || ''} ${q.stem || ''} ${q.concept_tag || ''} ${q.explanation || ''}`;
+  const kws = Array.isArray(node.keywords) ? node.keywords : [];
+  if (kws.length && kws.some(kw => kw && hay.includes(kw))) return true;
+  if (Array.isArray(node.subUnits) && node.subUnits.length && q.sub_unit) {
+    if (node.subUnits.includes(q.sub_unit)) return true;
+  }
+  return false;
+}
+
 function _qbGetCurrentMajors() {
+  if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
+    return _qbGetKorUnitMajorsRaw().map(m => ({
+      major: m.major,
+      subs: (m.nodes || []).map(n => n.label)
+    }));
+  }
   const tree = QB_UNIT_TREE[qbState.subject] || {};
   const gTree = tree[qbState.grade] || tree[Object.keys(tree)[0]] || [];
   if (Array.isArray(gTree)) return gTree;
@@ -666,6 +953,36 @@ function _qbGetAvailableCourses() {
   const gTree = tree[qbState.grade];
   if (gTree && !Array.isArray(gTree)) return Object.keys(gTree);
   return [];
+}
+
+function _qbGetBasePoolForCounts(subject = qbState.subject) {
+  const all = qbState.dbCache[subject] || (QB_BUILTIN_BANK[subject] || []).map((r, i) => _qbNormalizeRow(r, i));
+  const hasCourseMatches = !!(qbState.course && all.some(q => q.course === qbState.course));
+  const hasModernVerified = all.some(q => (!hasCourseMatches || q.course === qbState.course) && Number(q.exam_year) >= 2023);
+  return all.filter(q => {
+    if (hasCourseMatches && q.course !== qbState.course) return false;
+    if (hasModernVerified && !(Number(q.exam_year) >= 2023)) return false;
+    if (qbState.publisher && qbState.publisher !== '전체' && (q.publisher || '') !== qbState.publisher) return false;
+    return true;
+  });
+}
+
+function _qbCountSubMatches(subLabel, basePool, nodeMap) {
+  if (!Array.isArray(basePool) || !basePool.length) return 0;
+  if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
+    const node = nodeMap[subLabel];
+    if (!node) return 0;
+    return basePool.filter(q => _qbMatchQuestionToUnitNode(q, node)).length;
+  }
+  let cnt = 0;
+  for (const q of basePool) {
+    if (q.sub_unit) {
+      if (q.sub_unit === subLabel) cnt++;
+    } else if (`${q.unit || ''} ${q.course || ''} ${q.stem || ''}`.includes(subLabel)) {
+      cnt++;
+    }
+  }
+  return cnt;
 }
 
 function _qbGetTwinsFor(targetQ, all) {
@@ -726,7 +1043,11 @@ function _qbGetMatchingPool(subject = qbState.subject) {
       if (qbState.sourceTypeFilter === '학교기출' && isTwin) return false;
     }
     if (qbState.selectedSubs.length) {
-      if (q.sub_unit) {
+      if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
+        const nodeMap = _qbGetUnitNodeMap();
+        const nodes = qbState.selectedSubs.map(lbl => nodeMap[lbl]).filter(Boolean);
+        if (nodes.length && !nodes.some(n => _qbMatchQuestionToUnitNode(q, n))) return false;
+      } else if (q.sub_unit) {
         if (!qbState.selectedSubs.includes(q.sub_unit)) return false;
       } else {
         const unitTxt = `${q.unit || ''} ${q.course || ''} ${q.stem || ''}`;
@@ -746,7 +1067,7 @@ function _qbGetMatchingPool(subject = qbState.subject) {
 }
 
 // ==========================================
-// 내 학습지 액션
+// 내 평가지 액션
 // ==========================================
 function qbDuplicateWorkbook(id) {
   const src = getQbWorkbookById(id);
@@ -758,19 +1079,19 @@ function qbDuplicateWorkbook(id) {
   qbState.workbooks.unshift(copy);
   _qbSaveWorkbooks();
   renderQuestionBank();
-  if (typeof showToast === 'function') showToast('학습지가 복제되었습니다.', 'success');
+  if (typeof showToast === 'function') showToast('평가지가 복제되었습니다.', 'success');
 }
 
 function qbDeleteWorkbook(id) {
   const wb = getQbWorkbookById(id);
   if (!wb) return;
-  if (!confirm(`"${wb.title}" 학습지를 삭제할까요?`)) return;
+  if (!confirm(`"${wb.title}" 평가지를 삭제할까요?`)) return;
   qbState.workbooks = qbState.workbooks.filter(w => w.id !== id);
   qbState.seededOnce = true;
   if (qbState.editingId === id) qbState.editingId = null;
   _qbSaveWorkbooks();
   renderQuestionBank();
-  if (typeof showToast === 'function') showToast('학습지가 삭제되었습니다.', 'info');
+  if (typeof showToast === 'function') showToast('평가지가 삭제되었습니다.', 'info');
 }
 
 async function qbEditWorkbook(id) {
@@ -814,6 +1135,7 @@ async function qbSelectSubject(subj) {
   qbState.selectedSubs = [];
   qbState.expandedMajors = {};
   qbState.publisher = '전체';
+  if (subj !== '국어') qbState.treeMode = 'content';
   _qbSyncDefaultCourse();
   renderQuestionBank();
   await _qbFetchSubjectQuestions(subj);
@@ -824,19 +1146,41 @@ function qbSelectGrade(g) {
   qbState.grade = g;
   qbState.publisher = '전체';
   qbState.selectedSubs = [];
+  qbState.expandedMajors = {};
   _qbSyncDefaultCourse();
   renderQuestionBank();
 }
 
 function qbSelectCourse(c) {
   qbState.course = c;
-  qbState.publisher = '전체';
+  if (qbState.treeMode !== 'unit') qbState.publisher = '전체';
   qbState.selectedSubs = [];
+  qbState.expandedMajors = {};
+  renderQuestionBank();
+}
+
+function qbSelectTreeMode(mode) {
+  const next = mode === 'unit' ? 'unit' : 'content';
+  qbState.treeMode = next;
+  qbState.selectedSubs = [];
+  qbState.expandedMajors = {};
+  if (qbState.subject === '국어' && next === 'unit' && (!qbState.publisher || qbState.publisher === '전체')) {
+    const avail = _qbGetKorAvailablePublishers();
+    qbState.publisher = avail[0] || '미래엔(신유식)';
+  }
   renderQuestionBank();
 }
 
 function qbSelectPublisher(p) {
   qbState.publisher = p || '전체';
+  if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
+    qbState.selectedSubs = [];
+    qbState.expandedMajors = {};
+    if (qbState.publisher === '전체') {
+      const avail = _qbGetKorAvailablePublishers();
+      qbState.publisher = avail[0] || '미래엔(신유식)';
+    }
+  }
   renderQuestionBank();
 }
 
@@ -1163,7 +1507,7 @@ async function qbGoToStep2() {
   qbState.candidateTab = 'twins';
   qbState.step = 2;
   if (!qbState.title) {
-    qbState.title = `[${qbState.course || qbState.subject}] ${qbState.grade} 맞춤 학습지`;
+    qbState.title = `[${qbState.course || qbState.subject}] ${qbState.grade} 맞춤 평가지`;
   }
   renderQuestionBank();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1179,7 +1523,7 @@ function qbGoToStep3() {
     qbState.academy = brand.academyName;
   }
   if (!qbState.title) {
-    qbState.title = `[${qbState.course || qbState.subject}] ${qbState.grade} 맞춤 학습지`;
+    qbState.title = `[${qbState.course || qbState.subject}] ${qbState.grade} 맞춤 평가지`;
   }
   qbState.step = 3;
   renderQuestionBank();
@@ -1242,7 +1586,7 @@ function qbApplyTitlePreset(mode) {
     const unitLabel = qbState.selectedSubs.length ? `${qbState.selectedSubs[0]}${qbState.selectedSubs.length > 1 ? ` 외 ${qbState.selectedSubs.length - 1}` : ''}` : (qbState.course || qbState.subject);
     qbState.title = `[${qbState.subject}] ${unitLabel}`;
   } else {
-    qbState.title = `${qbState.grade} ${qbState.course || qbState.subject} 실전 학습지 (${today})`;
+    qbState.title = `${qbState.grade} ${qbState.course || qbState.subject} 실전 평가지 (${today})`;
   }
   renderQuestionBank();
 }
@@ -1259,7 +1603,7 @@ function _qbBuildDraftWorkbook() {
 
   return {
     id: qbState.editingId || `wb_${Date.now()}`,
-    title: qbState.title || `[${qbState.subject}] 맞춤 학습지`,
+    title: qbState.title || `[${qbState.subject}] 맞춤 평가지`,
     subtitle: qbState.subtitle,
     subject: qbState.subject,
     grade: qbState.grade,
@@ -1301,7 +1645,7 @@ function qbSaveWorkbook(action = 'list') {
   qbState.editingId = null;
   qbState.view = 'list';
   renderQuestionBank();
-  if (typeof showToast === 'function') showToast('학습지가 저장되었습니다.', 'success');
+  if (typeof showToast === 'function') showToast('평가지가 저장되었습니다.', 'success');
 }
 
 // ==========================================
@@ -1316,7 +1660,7 @@ function printQbWorkbook(wb) {
 }
 
 // ==========================================
-// 렌더링 (내 학습지 / 3단계 위저드)
+// 렌더링 (내 평가지 / 3단계 위저드)
 // ==========================================
 function _qbRenderTopBar() {
   const isAdm = typeof isAdminUser === 'function' && isAdminUser();
@@ -1328,9 +1672,9 @@ function _qbRenderTopBar() {
             <span class="w-8 h-8 rounded-xl bg-[#1A365D] text-white flex items-center justify-center text-sm font-black">Q</span>
             <span class="font-black text-[#1A365D] text-sm sm:text-base hidden sm:inline">1318 나만의 문제 만들기</span>
           </div>
-          <button onclick="qbSwitchView('list')" class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold transition ${qbState.view === 'list' ? 'bg-[#1A365D] text-white' : 'text-slate-600 hover:bg-slate-100'}">내 학습지</button>
+          <button onclick="qbSwitchView('list')" class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold transition ${qbState.view === 'list' ? 'bg-[#1A365D] text-white' : 'text-slate-600 hover:bg-slate-100'}">내 평가지</button>
           <button onclick="qbSwitchView('wizard')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold transition flex items-center gap-1 ${qbState.view === 'wizard' ? 'bg-[#00B0E1] text-white shadow-sm' : 'bg-[#00B0E1] text-white hover:bg-[#0095C2] shadow-sm'}">
-            <span>+ 새 학습지 만들기</span>
+            <span>+ 새 평가지 만들기</span>
           </button>
         </div>
         <div class="flex items-center gap-2">
@@ -1403,9 +1747,9 @@ function _qbRenderListView() {
   }).join('') : `
     <div class="bg-white rounded-3xl border-2 border-dashed border-slate-200 p-14 text-center">
       <div class="text-4xl mb-3">📚</div>
-      <div class="font-black text-slate-700">조건에 맞는 학습지가 없습니다.</div>
-      <p class="text-xs text-slate-400 mt-1 mb-5">새 학습지를 만들어 바로 강의모드와 인쇄를 시작해 보세요.</p>
-      <button onclick="qbSwitchView('wizard')" class="px-5 py-2.5 rounded-xl bg-[#00B0E1] hover:bg-[#0095C2] text-white text-sm font-extrabold">+ 학습지 만들기</button>
+      <div class="font-black text-slate-700">조건에 맞는 평가지가 없습니다.</div>
+      <p class="text-xs text-slate-400 mt-1 mb-5">새 평가지를 만들어 바로 강의모드와 인쇄를 시작해 보세요.</p>
+      <button onclick="qbSwitchView('wizard')" class="px-5 py-2.5 rounded-xl bg-[#00B0E1] hover:bg-[#0095C2] text-white text-sm font-extrabold">+ 새 평가지 만들기</button>
     </div>`;
 
   return `
@@ -1413,13 +1757,13 @@ function _qbRenderListView() {
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#e8f9fd] text-[#0095C2] text-[11px] font-extrabold mb-2">학교 기출 + 쌍둥이(3문항) &amp; 핵심 개념 강의모드</span>
-          <h1 class="text-2xl sm:text-3xl font-black text-[#1A365D] tracking-tight">내 학습지 보관함</h1>
-          <p class="text-xs sm:text-sm text-slate-500 mt-1">기출·쌍둥이 문제를 조합해 새 학습지를 만들고, <b>강의모드</b>에서 빨간 <b>핵심 개념</b> 버튼으로 바로 인포그래픽 수업을 하세요.</p>
+          <h1 class="text-2xl sm:text-3xl font-black text-[#1A365D] tracking-tight">내 평가지 보관함</h1>
+          <p class="text-xs sm:text-sm text-slate-500 mt-1">기출·쌍둥이 문제를 조합해 새 평가지를 만들고, <b>강의모드</b>에서 빨간 <b>핵심 개념</b> 버튼으로 바로 인포그래픽 수업을 하세요.</p>
         </div>
         <div class="flex items-center gap-3 shrink-0">
-          <span class="text-xs font-bold text-slate-500">총 <span class="text-[#1A365D] font-black">${filtered.length}</span>개 학습지</span>
+          <span class="text-xs font-bold text-slate-500">총 <span class="text-[#1A365D] font-black">${filtered.length}</span>개 평가지</span>
           <button onclick="qbSwitchView('wizard')" class="px-5 py-3 rounded-2xl bg-[#00B0E1] hover:bg-[#0095C2] text-white text-sm font-black shadow-md shadow-[#00B0E1]/25 transition flex items-center gap-1.5">
-            <span>＋</span><span>새 학습지 만들기</span>
+            <span>＋</span><span>새 평가지 만들기</span>
           </button>
         </div>
       </div>
@@ -1438,7 +1782,7 @@ function _qbRenderListView() {
           <select onchange="qbState.listFilterGrade=this.value;renderQuestionBank()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
             ${['전체', '중1', '중2', '중3', '고1', '고2', '고3'].map(g => `<option value="${g}" ${qbState.listFilterGrade === g ? 'selected' : ''}>${g}</option>`).join('')}
           </select>
-          <input id="qbListSearchInput" type="text" value="${_qbEscape(qbState.listSearch)}" oninput="qbState.listSearch=this.value;_qbRenderKeepFocus('qbListSearchInput')" placeholder="학습지명 검색..." class="flex-1 sm:w-52 px-3 py-1.5 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#00B0E1]">
+          <input id="qbListSearchInput" type="text" value="${_qbEscape(qbState.listSearch)}" oninput="qbState.listSearch=this.value;_qbRenderKeepFocus('qbListSearchInput')" placeholder="평가지명 검색..." class="flex-1 sm:w-52 px-3 py-1.5 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#00B0E1]">
         </div>
       </div>
 
@@ -1474,12 +1818,17 @@ function _qbRenderStep1() {
   const allLoadedRows = qbState.dbCache[qbState.subject] || [];
   const allLoaded = allLoadedRows.length;
   const usingBuiltin = allLoaded > 0 && allLoaded <= 12 && !allLoadedRows.some(q => /^[0-9a-f]{8}-/i.test(String(q.id || '')));
-  const availablePublishers = Array.from(new Set(
-    allLoadedRows
-      .filter(q => !qbState.course || !allLoadedRows.some(x => x.course === qbState.course) || q.course === qbState.course)
-      .map(q => q.publisher)
-      .filter(Boolean)
-  )).sort();
+  const isKor = qbState.subject === '국어';
+  const availablePublishers = isKor
+    ? _qbGetKorAvailablePublishers()
+    : Array.from(new Set(
+        allLoadedRows
+          .filter(q => !qbState.course || !allLoadedRows.some(x => x.course === qbState.course) || q.course === qbState.course)
+          .map(q => q.publisher)
+          .filter(Boolean)
+      )).sort();
+  const basePoolForCounts = _qbGetBasePoolForCounts(qbState.subject);
+  const unitNodeMap = _qbGetUnitNodeMap();
 
   return `
     <div class="space-y-5">
@@ -1502,48 +1851,84 @@ function _qbRenderStep1() {
         <!-- 좌측: 과정 & 계층형 단원 체크 트리 -->
         <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-black text-[#1A365D]">단원 트리 선택 <span class="text-xs font-semibold text-slate-400">(${qbState.selectedSubs.length ? `${qbState.selectedSubs.length}개 선택됨` : '미선택 시 전체'})</span></h2>
-            <div class="flex items-center gap-2">
+            <h2 class="text-sm font-black text-[#1A365D]">${isKor ? (qbState.treeMode === 'unit' ? '단원별 트리 선택' : '내용별 트리 선택') : '단원 트리 선택'} <span class="text-xs font-semibold text-slate-400">(${qbState.selectedSubs.length ? `${qbState.selectedSubs.length}개 선택됨` : '미선택 시 전체'})</span></h2>
+            <div class="flex flex-wrap items-center gap-1.5">
               <select onchange="qbSelectGrade(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
                 ${['고1', '고2', '고3', '중등'].map(g => `<option value="${g}" ${qbState.grade === g ? 'selected' : ''}>${g}</option>`).join('')}
               </select>
-              ${courses.length ? `
-                <select onchange="qbSelectCourse(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
-                  ${courses.map(c => `<option value="${c}" ${qbState.course === c ? 'selected' : ''}>${c}</option>`).join('')}
-                </select>` : ''}
-              ${availablePublishers.length ? `
+              ${isKor ? `
+                <div class="flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 border border-slate-200">
+                  <button type="button" onclick="qbSelectCourse('공통국어1')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.course === '공통국어1' ? 'bg-[#1A365D] text-white shadow-xs' : 'text-slate-600 hover:text-[#1A365D]'}">공통국어1</button>
+                  <button type="button" onclick="qbSelectCourse('공통국어2')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.course === '공통국어2' ? 'bg-[#1A365D] text-white shadow-xs' : 'text-slate-600 hover:text-[#1A365D]'}">공통국어2</button>
+                  <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
+                  <button type="button" onclick="qbSelectTreeMode('unit')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'unit' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-[#0095C2]'}">단원별</button>
+                  <button type="button" onclick="qbSelectTreeMode('content')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'content' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-[#0095C2]'}">내용별</button>
+                </div>
                 <select onchange="qbSelectPublisher(this.value)" class="px-2.5 py-1.5 rounded-xl border border-[#00B0E1]/60 bg-[#eefbfe] text-[#1A365D] text-xs font-extrabold">
-                  <option value="전체" ${qbState.publisher === '전체' ? 'selected' : ''}>전체 출판사</option>
+                  ${qbState.treeMode === 'content' ? `<option value="전체" ${qbState.publisher === '전체' ? 'selected' : ''}>출판사 선택 (전체)</option>` : ''}
                   ${availablePublishers.map(p => `<option value="${_qbEscape(p)}" ${qbState.publisher === p ? 'selected' : ''}>${_qbEscape(p)}</option>`).join('')}
-                </select>` : ''}
+                </select>
+              ` : `
+                ${courses.length ? `
+                  <select onchange="qbSelectCourse(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
+                    ${courses.map(c => `<option value="${c}" ${qbState.course === c ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>` : ''}
+                ${availablePublishers.length ? `
+                  <select onchange="qbSelectPublisher(this.value)" class="px-2.5 py-1.5 rounded-xl border border-[#00B0E1]/60 bg-[#eefbfe] text-[#1A365D] text-xs font-extrabold">
+                    <option value="전체" ${qbState.publisher === '전체' ? 'selected' : ''}>전체 출판사</option>
+                    ${availablePublishers.map(p => `<option value="${_qbEscape(p)}" ${qbState.publisher === p ? 'selected' : ''}>${_qbEscape(p)}</option>`).join('')}
+                  </select>` : ''}
+              `}
             </div>
           </div>
+
+          ${isKor ? `
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border ${qbState.treeMode === 'unit' ? 'bg-[#eefbfe] border-[#00B0E1]/40' : 'bg-slate-50 border-slate-200'}">
+              <div class="text-[11px] font-extrabold text-[#1A365D]">
+                ${qbState.treeMode === 'unit'
+                  ? `📘 ${_qbEscape(qbState.publisher)} · ${_qbEscape(qbState.course)} 교과서 단원·소단원`
+                  : `📂 출판사별 내용 트리 (현재: ${_qbEscape(qbState.publisher === '전체' ? '전체 출판사' : qbState.publisher)})`}
+              </div>
+              ${qbState.treeMode === 'unit' ? `
+                <div class="flex flex-wrap gap-1">
+                  ${availablePublishers.map(p => `
+                    <button type="button" onclick="qbSelectPublisher('${_qbEscape(p).replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${qbState.publisher === p ? 'bg-[#1A365D] text-white border-[#1A365D]' : 'bg-white text-slate-600 border-slate-200 hover:border-[#00B0E1]'}">${_qbEscape(p)}</button>
+                  `).join('')}
+                </div>` : ''}
+            </div>
+          ` : ''}
 
           <div class="space-y-2 max-h-[390px] overflow-y-auto pr-1">
             ${majors.map(m => {
               const expanded = qbState.expandedMajors[m.major] !== false;
               const allChecked = m.subs.every(s => qbState.selectedSubs.includes(s));
               const someChecked = m.subs.some(s => qbState.selectedSubs.includes(s));
+              const safeMajorAttr = _qbEscape(m.major).replace(/'/g, "\\'");
               return `
                 <div class="border border-slate-200 rounded-xl overflow-hidden">
                   <div class="px-3.5 py-2.5 bg-slate-50 flex items-center justify-between gap-2">
                     <label class="flex items-center gap-2 cursor-pointer font-extrabold text-xs text-slate-800">
-                      <input type="checkbox" ${allChecked ? 'checked' : ''} onchange="qbToggleMajorAll('${m.major}')" class="w-4 h-4 accent-[#00B0E1] rounded">
-                      <span>${m.major}</span>
+                      <input type="checkbox" ${allChecked ? 'checked' : ''} onchange="qbToggleMajorAll('${safeMajorAttr}')" class="w-4 h-4 accent-[#00B0E1] rounded">
+                      <span>${_qbEscape(m.major)}</span>
                       ${someChecked && !allChecked ? '<span class="text-[10px] text-[#0095C2] font-bold">(일부)</span>' : ''}
                     </label>
-                    <button onclick="qbToggleMajorExpand('${m.major}')" class="text-xs font-bold text-slate-400 hover:text-slate-700 px-1">${expanded ? '▲' : '▼'}</button>
+                    <button type="button" onclick="qbToggleMajorExpand('${safeMajorAttr}')" class="text-xs font-bold text-slate-400 hover:text-slate-700 px-1">${expanded ? '▲' : '▼'}</button>
                   </div>
                   ${expanded ? `
                     <div class="p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-white">
                       ${m.subs.map(sub => {
                         const ck = qbState.selectedSubs.includes(sub);
+                        const matchCnt = _qbCountSubMatches(sub, basePoolForCounts, unitNodeMap);
+                        const safeSubAttr = _qbEscape(sub).replace(/'/g, "\\'");
                         return `
-                          <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
+                          <label class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
                             ck ? 'bg-[#e8f9fd] border-[#00B0E1] text-[#1A365D] font-bold' : 'border-slate-100 hover:bg-slate-50 text-slate-600'
                           }">
-                            <input type="checkbox" ${ck ? 'checked' : ''} onchange="qbToggleSub('${sub}')" class="w-3.5 h-3.5 accent-[#00B0E1]">
-                            <span class="truncate">${sub}</span>
+                            <span class="flex items-center gap-2 min-w-0">
+                              <input type="checkbox" ${ck ? 'checked' : ''} onchange="qbToggleSub('${safeSubAttr}')" class="w-3.5 h-3.5 accent-[#00B0E1] shrink-0">
+                              <span class="truncate" title="${_qbEscape(sub)}">${_qbEscape(sub)}</span>
+                            </span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${matchCnt > 0 ? (ck ? 'bg-[#00B0E1] text-white' : 'bg-slate-100 text-slate-600') : 'bg-slate-50 text-slate-300'}">${matchCnt}</span>
                           </label>`;
                       }).join('')}
                     </div>` : ''}
@@ -1870,7 +2255,7 @@ function _qbRenderStep3() {
         <div class="space-y-3">
           <div>
             <div class="flex items-center justify-between mb-1">
-              <label class="text-xs font-black text-[#1A365D]">학습지 제목</label>
+              <label class="text-xs font-black text-[#1A365D]">평가지 제목</label>
               <div class="flex gap-1">
                 <button onclick="qbApplyTitlePreset('unit');_qbUpdateStep3Preview()" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold">단원명 자동</button>
                 <button onclick="qbApplyTitlePreset('date');_qbUpdateStep3Preview()" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-bold">과목·날짜</button>

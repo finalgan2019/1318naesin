@@ -380,7 +380,7 @@ function qbFormatRichBlockHtml(rawStr, opts = {}) {
  */
 function qbRenderFormPillHeader(theme, titleText, compact = false) {
   const t = typeof theme === 'string' ? getQbDesignTheme(theme) : (theme || QB_DESIGN_THEMES.form_sky);
-  const safeTitle = _qbTplEsc(titleText || '학습지');
+  const safeTitle = _qbTplEsc(titleText || '평가지');
   const outerH = compact ? 30 : 46;
   const fontSize = compact ? 9.5 : 15;
   const ruleW = compact ? '1.3px' : '1.9px';
@@ -568,7 +568,7 @@ function _qbBuildCoverOverlayHtml(t, meta, compact = false) {
   const academyText = meta.academy || (brand.academyName && brand.academyName !== '1318내신닷컴' ? brand.academyName : '1318 내신학원');
   const today = new Date();
   const dateStr = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`;
-  const title = meta.title || `[${meta.subject || '전과목'}] 맞춤 학습지`;
+  const title = meta.title || `[${meta.subject || '전과목'}] 맞춤 평가지`;
   const subtitle = meta.subtitle || `${meta.grade || ''} ${meta.course || meta.subject || ''} 핵심 기출·변형 완성`.trim();
   const badgeText = [meta.subject, meta.grade, meta.course].filter(Boolean).join(' · ') || '1318 문제은행';
   const qCount = meta.qCount || 0;
@@ -639,7 +639,7 @@ function _qbBuildCoverOverlayHtml(t, meta, compact = false) {
       <!-- 좌측 중단 안전 영역: 메타 카드 -->
       <div style="position:absolute;top:106mm;left:16mm;width:74mm;z-index:2;background:${t.coverCardBg};border:1.6px solid ${t.coverCardBorder};border-radius:14px;padding:16px 18px;box-shadow:0 6px 18px rgba(15,23,42,0.06);">
         <div style="font-size:8.5pt;font-weight:800;color:${t.primaryDark};letter-spacing:0.5px;border-bottom:1.5px solid ${t.coverCardBorder};padding-bottom:6px;margin-bottom:10px;">
-          ${_qbTplEsc(t.name)} · 학습지 안내
+          ${_qbTplEsc(t.name)} · 평가지 안내
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:9.8pt;color:#0F172A;line-height:1.9;">
           <tr><td style="color:#64748B;font-weight:700;width:44px;">학원</td><td style="font-weight:800;">${_qbTplEsc(academyText)}</td></tr>
@@ -665,7 +665,7 @@ function qbRenderStep3PreviewHtml(state) {
   const tab = state.previewTab || 'question';
   const qs = Array.isArray(state.draftQuestions) ? state.draftQuestions : [];
   const cols = state.columns || 2;
-  const title = state.title || `[${state.subject || '과목'}] 맞춤 학습지`;
+  const title = state.title || `[${state.subject || '과목'}] 맞춤 평가지`;
   const showQ = state.outputMode !== 'answers';
   const showA = state.outputMode !== 'questions';
 
@@ -815,7 +815,7 @@ function printQbWorkbookV2(wb) {
   const includeCover = wb.includeCover !== false;
   const includeConcept = wb.includeConcept !== false && showQ;
   const spacingPx = Math.max(12, Math.min(48, Number(wb.spacing) || 20));
-  const title = wb.title || `[${wb.subject || '전과목'}] 맞춤 학습지`;
+  const title = wb.title || `[${wb.subject || '전과목'}] 맞춤 평가지`;
   const coverImgUrl = new URL('./assets/design-forms/cover.jpg', window.location.href).href;
   const qs = Array.isArray(wb.questions) ? wb.questions : [];
   const concepts = includeConcept ? qbCollectConceptsForWorkbook(wb, 6) : [];
