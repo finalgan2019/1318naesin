@@ -354,7 +354,17 @@ function mkItems(opt) {
   if (opt.part) out = out.filter(p => p.ebsPart === opt.part);
   if (opt.gPub) out = out.filter(p => p.publisher === opt.gPub);
   if (opt.gSem) out = out.filter(p => p.semester === opt.gSem || (!p.semester && (p.tags || []).includes(opt.gSem)));
-  if (opt.gUnit) out = out.filter(p => p.unit === opt.gUnit || (!p.unit && (p.tags || []).includes(opt.gUnit)));
+  if (opt.gUnit) {
+    const uNumM = String(opt.gUnit).match(/^(\d+)\s*단원/);
+    const uNum = uNumM ? uNumM[1] : '';
+    const uPrefixRe = uNum ? new RegExp('^' + uNum + '\\s*-\\s*\\(') : null;
+    out = out.filter(p => {
+      const tags = Array.isArray(p.tags) ? p.tags : [];
+      if (p.unit === opt.gUnit || tags.includes(opt.gUnit)) return true;
+      if (uNum && (tags.includes(uNum + '단원') || (uPrefixRe && uPrefixRe.test(String(p.unit || '').trim())))) return true;
+      return false;
+    });
+  }
   if (opt.nGrade) out = out.filter(p => p.grade === opt.nGrade);
   if (opt.nPub) {
     const basePub = opt.nPub.replace(/교육|출판사?|\([^)]*\)/g, '').trim();
@@ -372,7 +382,7 @@ function mkItems(opt) {
 function mkSort(list) {
   const s = appState.filters.sort;
   const out = [...list];
-  if (s === 'popular') out.sort((a, b) => b.downloads - a.downloads);
+  if (s === 'popular') out.sort((a, b) => (b.downloads - a.downloads) || String(a.id).localeCompare(String(b.id)));
   else if (s === 'latest') out.sort((a, b) => String(b.id).localeCompare(String(a.id)));
   else if (s === 'price-asc') out.sort((a, b) => a.price - b.price);
   else if (s === 'rating') out.sort((a, b) => b.rating - a.rating);
@@ -782,7 +792,8 @@ function renderMarketPage() {
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
             ${pubs.map(p => {
               const active = m.gPub === p;
-              return `<button type="button" onclick="mkSetGrade('gPub', '${active ? '' : p}')" class="px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-bold text-center transition ${active ? 'bg-[#1A365D] border-[#1A365D] text-white shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-[#1A365D] hover:bg-white'}">${p}</button>`;
+              const cnt = mkItems({ subject, grade: m.grade, gPub: p }).length;
+              return `<button type="button" onclick="mkSetGrade('gPub', '${active ? '' : p}')" class="px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-bold text-center transition ${active ? 'bg-[#1A365D] border-[#1A365D] text-white shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-[#1A365D] hover:bg-white'}">${p}${cnt > 0 ? ` <span class="ml-1 text-[11px] font-extrabold ${active ? 'text-teal-200' : 'text-teal-600'}">${cnt}</span>` : ''}</button>`;
             }).join('')}
           </div>
         </div>` : '';
@@ -822,7 +833,8 @@ function renderMarketPage() {
                     <div class="text-xs font-extrabold text-slate-500 px-1">${sem}</div>
                     ${(pubData[sem] || []).map(u => {
                       const active = m.gSem === sem && m.gUnit === u;
-                      return `<button type="button" onclick="mkSelectGradeUnit('${sem}', '${u.replace(/'/g, "\\'")}')" class="w-full px-3.5 py-2.5 rounded-xl border text-left text-xs sm:text-sm font-semibold transition ${active ? 'bg-teal-600 border-teal-600 text-white shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-teal-500 hover:bg-white'}">${semCode ? `<span class="font-extrabold mr-1.5 ${active ? 'text-teal-100' : 'text-teal-700'}">${semCode}</span>` : ''}${u}</button>`;
+                      const uCnt = mkItems({ subject, grade: m.grade, gPub: m.gPub, gSem: sem, gUnit: u }).length;
+                      return `<button type="button" onclick="mkSelectGradeUnit('${sem}', '${u.replace(/'/g, "\\'")}')" class="w-full px-3.5 py-2.5 rounded-xl border text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 transition ${active ? 'bg-teal-600 border-teal-600 text-white shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-teal-500 hover:bg-white'}"><span class="min-w-0">${semCode ? `<span class="font-extrabold mr-1.5 ${active ? 'text-teal-100' : 'text-teal-700'}">${semCode}</span>` : ''}${u}</span>${uCnt > 0 ? `<span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-extrabold ${active ? 'bg-white/20 text-white' : 'bg-teal-50 text-teal-700'}">${uCnt}</span>` : ''}</button>`;
                     }).join('')}
                   </div>`;
                 }).join('')}
