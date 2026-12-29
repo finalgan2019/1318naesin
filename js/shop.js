@@ -4,7 +4,118 @@
  * - 구매 기록은 DB(purchases)에 저장되고, 파일은 구매자에게만 임시 링크로 제공됩니다.
  */
 const CART_STORAGE_KEY = 'cart_ids_v1';
+const UNIT_SET_PRICE = 9000;
+const UNIT_SET_ID_RE = /^(p_mid\d+_(?:no|jh)_\d+_\d+)(?:_s([1-4]))?$/;
 let cartRestored = false;
+
+function getUnitSetBaseId(id) {
+  const m = String(id || '').match(UNIT_SET_ID_RE);
+  return m ? m[1] : null;
+}
+
+function getUnitSetOrder(id) {
+  const m = String(id || '').match(UNIT_SET_ID_RE);
+  if (!m) return 99;
+  return m[2] ? Number(m[2]) : 0;
+}
+
+function getUnitSetStageLabel(id) {
+  const ord = getUnitSetOrder(id);
+  if (ord === 0) return '개념서';
+  if (ord === 1) return '1단계 피드백';
+  if (ord === 2) return '2단계 적용학습';
+  if (ord === 3) return '3단계 심화학습';
+  if (ord === 4) return '4단계 실전학습';
+  return '';
+}
+
+function getUnitSetProducts(baseId) {
+  if (!baseId || typeof MOCK_PRODUCTS === 'undefined') return [];
+  const ids = [baseId, `${baseId}_s1`, `${baseId}_s2`, `${baseId}_s3`, `${baseId}_s4`];
+  const found = ids.map(id => MOCK_PRODUCTS.find(p => p.id === id)).filter(Boolean);
+  return found.length === 5 ? found : [];
+}
+
+function computeCartPricing(items) {
+  const list = Array.isArray(items) ? items : [];
+  let rawOriginal = 0;
+  let rawPrice = 0;
+  const groups = {};
+  const itemPrices = {};
+
+  list.forEach(item => {
+    const price = Number(item.price) || 0;
+    const orig = item.originalPrice != null ? Number(item.originalPrice) : price;
+    rawOriginal += orig;
+    rawPrice += price;
+    itemPrices[item.id] = price;
+    const baseId = getUnitSetBaseId(item.id);
+    if (baseId) {
+      if (!groups[baseId]) groups[baseId] = {};
+      groups[baseId][getUnitSetOrder(item.id)] = item;
+    }
+  });
+
+  let setCount = 0;
+  let setDiscount = 0;
+  const setBaseIds = [];
+
+  Object.keys(groups).forEach(baseId => {
+    const g = groups[baseId];
+    if (g[0] && g[1] && g[2] && g[3] && g[4]) {
+      const sum5 = [0, 1, 2, 3, 4].reduce((acc, k) => acc + (Number(g[k].price) || 0), 0);
+      const disc = Math.max(0, sum5 - UNIT_SET_PRICE);
+      setCount += 1;
+      setDiscount += disc;
+      setBaseIds.push(baseId);
+      const each = Math.floor(UNIT_SET_PRICE / 5);
+      const rem = UNIT_SET_PRICE - each * 5;
+      [0, 1, 2, 3, 4].forEach(k => {
+        itemPrices[g[k].id] = each + (k === 0 ? rem : 0);
+      });
+    }
+  });
+
+  const finalTotal = rawPrice - setDiscount;
+  return {
+    rawOriginal,
+    rawPrice,
+    setCount,
+    setDiscount,
+    setBaseIds,
+    finalTotal,
+    itemPrices
+  };
+}
+
+function addUnitSetToCart(baseId, buyImmediately = false, event = null) {
+  if (event && event.stopPropagation) event.stopPropagation();
+  const setItems = getUnitSetProducts(baseId);
+  if (setItems.length !== 5) {
+    if (typeof showToast === 'function') showToast('이 소단원의 5종 세트 자료가 아직 모두 준비되지 않았습니다.', 'info');
+    return;
+  }
+  let added = 0;
+  setItems.forEach(prod => {
+    if (!appState.cart.find(c => c.id === prod.id)) {
+      appState.cart.push({ ...prod, qty: 1 });
+      added += 1;
+    }
+  });
+  updateCartBadge();
+  if (typeof renderCartDrawer === 'function') renderCartDrawer();
+  if (typeof showToast === 'function') {
+    showToast(
+      added > 0
+        ? '5종 완성 세트 (개념서 + 1~4단계 · 20% 할인 9,000원)가 장바구니에 담겼습니다.'
+        : '이미 5종 완성 세트가 장바구니에 모두 담겨 있습니다.',
+      added > 0 ? 'success' : 'info'
+    );
+  }
+  if (buyImmediately && typeof toggleCartDrawer === 'function') {
+    toggleCartDrawer(true);
+  }
+}
 
 function saveCartIds() {
   if (!cartRestored) return; // 복원 전에 빈 장바구니로 덮어쓰지 않도록
@@ -88,7 +199,8 @@ async function startCheckout() {
   }
 
   try {
-    const total = items.reduce((sum, i) => sum + i.price, 0);
+    const pricing = computeCartPricing(items);
+    const total = pricing.finalTotal;
     const { data: order, error: oErr } = await client
       .from('orders')
       .insert({ user_id: authState.user.id, total_amount: total, status: 'paid', payment_method: 'test' })
@@ -98,7 +210,7 @@ async function startCheckout() {
 
     const { error: iErr } = await client
       .from('order_items')
-      .insert(items.map(i => ({ order_id: order.id, product_id: i.id, price: i.price })));
+      .insert(items.map(i => ({ order_id: order.id, product_id: i.id, price: pricing.itemPrices[i.id] != null ? pricing.itemPrices[i.id] : i.price })));
     if (iErr) throw new Error(iErr.message);
 
     const { error: pErr } = await client

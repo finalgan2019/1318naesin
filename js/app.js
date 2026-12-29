@@ -1688,6 +1688,52 @@ function renderProductDetailPage() {
               </div>
             `}
 
+            ${(() => {
+              const setBase = typeof getUnitSetBaseId === 'function' ? getUnitSetBaseId(prod.id) : null;
+              const setItems = setBase && typeof getUnitSetProducts === 'function' ? getUnitSetProducts(setBase) : [];
+              if (setItems.length !== 5) return '';
+              const sum5 = setItems.reduce((acc, it) => acc + (Number(it.price) || 0), 0);
+              const saveAmt = Math.max(0, sum5 - 9000);
+              return `
+                <div class="mt-3 p-4 rounded-2xl bg-gradient-to-br from-teal-50 via-white to-sky-50 border-2 border-teal-300 space-y-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <span class="inline-block px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black mb-1">20% 세트 특가</span>
+                      <h3 class="text-sm font-black text-slate-900">📦 이 소단원 5종 완성 세트 · 9,000원</h3>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="text-[11px] text-slate-400 line-through">단품 5권 ${sum5.toLocaleString()}원</div>
+                      <div class="text-base font-black text-teal-700">9,000원 <span class="text-[11px] text-emerald-600 font-bold">(-${saveAmt.toLocaleString()}원)</span></div>
+                    </div>
+                  </div>
+                  <div class="divide-y divide-teal-100/80 rounded-xl border border-teal-100 bg-white overflow-hidden">
+                    ${setItems.map(it => {
+                      const isCur = it.id === prod.id;
+                      const lbl = typeof getUnitSetStageLabel === 'function' ? getUnitSetStageLabel(it.id) : it.title;
+                      return `
+                        <button type="button" onclick="navigateTo('product-detail', '${it.id}')"
+                          class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs transition ${isCur ? 'bg-teal-50/90 font-extrabold text-teal-900' : 'hover:bg-slate-50 text-slate-700'}">
+                          <span class="flex items-center gap-1.5 min-w-0 truncate">
+                            <span class="truncate">${lbl}</span>
+                            ${isCur ? '<span class="px-1.5 py-0.5 rounded bg-teal-600 text-white text-[9px] font-black shrink-0">현재 보는 자료</span>' : ''}
+                          </span>
+                          <span class="text-[11px] text-slate-400 shrink-0">${it.pages ? it.pages + 'p · ' : ''}${Number(it.price).toLocaleString()}원</span>
+                        </button>`;
+                    }).join('')}
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="addUnitSetToCart('${setBase}', false, event)"
+                      class="w-full py-2.5 bg-white hover:bg-teal-50 text-teal-800 border border-teal-300 font-extrabold rounded-xl transition text-xs flex items-center justify-center gap-1">
+                      5종 세트 담기 (9,000원)
+                    </button>
+                    <button type="button" onclick="addUnitSetToCart('${setBase}', true, event)"
+                      class="w-full py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-black rounded-xl transition text-xs flex items-center justify-center gap-1 shadow-sm">
+                      5종 세트 바로 구매
+                    </button>
+                  </div>
+                </div>`;
+            })()}
+
             <!-- Legal / Trust Notice -->
             <div class="flex items-center gap-2 text-[11px] text-slate-500 justify-center pt-1">
               <i data-lucide="shield-check" class="w-4 h-4 text-teal-600"></i>
@@ -2512,12 +2558,29 @@ function renderCartDrawer() {
     return;
   }
 
-  let totalOriginal = 0;
-  let totalFinal = 0;
+  const pricing = typeof computeCartPricing === 'function'
+    ? computeCartPricing(appState.cart)
+    : {
+        rawOriginal: appState.cart.reduce((s, i) => s + (i.originalPrice || i.price || 0), 0),
+        rawPrice: appState.cart.reduce((s, i) => s + (i.price || 0), 0),
+        setCount: 0,
+        setDiscount: 0,
+        setBaseIds: [],
+        finalTotal: appState.cart.reduce((s, i) => s + (i.price || 0), 0),
+        itemPrices: {}
+      };
 
-  container.innerHTML = appState.cart.map(item => {
-    totalOriginal += item.originalPrice;
-    totalFinal += item.price;
+  const setBanner = pricing.setCount > 0
+    ? `<div class="mb-3 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold flex items-center gap-1.5">
+         <span>🎉</span>
+         <span>5종 완성 세트 ${pricing.setCount}개 적용! 20% 세트 할인 (-${pricing.setDiscount.toLocaleString()}원)</span>
+       </div>`
+    : '';
+
+  container.innerHTML = setBanner + appState.cart.map(item => {
+    const baseId = typeof getUnitSetBaseId === 'function' ? getUnitSetBaseId(item.id) : null;
+    const inSet = baseId && pricing.setBaseIds.includes(baseId);
+    const dispPrice = pricing.itemPrices[item.id] != null ? pricing.itemPrices[item.id] : item.price;
     return `
       <div class="flex gap-3 pb-3 border-b border-slate-100 items-start">
         <div class="w-14 h-14 bg-slate-100 rounded-lg overflow-hidden flex-shrink-0">
@@ -2525,9 +2588,12 @@ function renderCartDrawer() {
         </div>
         <div class="flex-1 min-w-0">
           <h4 class="text-xs font-bold text-slate-900 truncate">${item.title}</h4>
-          <div class="text-[11px] text-slate-400 mt-0.5">${item.grade} • ${item.format}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${item.grade} • ${item.format}${inSet ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-black">5종 세트 할인</span>' : ''}</div>
           <div class="flex items-baseline justify-between mt-1">
-            <span class="text-xs font-extrabold text-teal-700">${item.price.toLocaleString()}원</span>
+            <div>
+              ${inSet && dispPrice < item.price ? `<span class="text-[10px] text-slate-400 line-through mr-1">${item.price.toLocaleString()}원</span>` : ''}
+              <span class="text-xs font-extrabold text-teal-700">${dispPrice.toLocaleString()}원</span>
+            </div>
             <button onclick="removeFromCart('${item.id}')" class="text-[11px] text-red-500 hover:underline">삭제</button>
           </div>
         </div>
@@ -2535,9 +2601,9 @@ function renderCartDrawer() {
     `;
   }).join('');
 
-  subtotalEl.textContent = totalOriginal.toLocaleString() + '원';
-  discountEl.textContent = '-' + (totalOriginal - totalFinal).toLocaleString() + '원';
-  totalEl.textContent = totalFinal.toLocaleString() + '원';
+  subtotalEl.textContent = pricing.rawOriginal.toLocaleString() + '원';
+  discountEl.textContent = '-' + (pricing.rawOriginal - pricing.finalTotal).toLocaleString() + '원';
+  totalEl.textContent = pricing.finalTotal.toLocaleString() + '원';
 
   lucide.createIcons();
 }

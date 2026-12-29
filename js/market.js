@@ -386,11 +386,103 @@ function mkItems(opt) {
 function mkSort(list) {
   const s = appState.filters.sort;
   const out = [...list];
-  if (s === 'popular') out.sort((a, b) => (b.downloads - a.downloads) || String(a.id).localeCompare(String(b.id)));
+  if (s === 'popular') {
+    out.sort((a, b) => {
+      const dl = (Number(b.downloads) || 0) - (Number(a.downloads) || 0);
+      if (dl !== 0) return dl;
+      const ba = typeof getUnitSetBaseId === 'function' ? getUnitSetBaseId(a.id) : null;
+      const bb = typeof getUnitSetBaseId === 'function' ? getUnitSetBaseId(b.id) : null;
+      if (ba && bb) {
+        if (ba === bb) return getUnitSetOrder(a.id) - getUnitSetOrder(b.id);
+        return ba.localeCompare(bb);
+      }
+      return String(a.id).localeCompare(String(b.id));
+    });
+  }
   else if (s === 'latest') out.sort((a, b) => String(b.id).localeCompare(String(a.id)));
   else if (s === 'price-asc') out.sort((a, b) => a.price - b.price);
   else if (s === 'rating') out.sort((a, b) => b.rating - a.rating);
   return out;
+}
+
+function mkRenderUnitSetBar(sortedList) {
+  if (typeof getUnitSetBaseId !== 'function' || typeof getUnitSetProducts !== 'function') return '';
+  const groups = {};
+  (sortedList || []).forEach(p => {
+    const bid = getUnitSetBaseId(p.id);
+    if (!bid) return;
+    if (!groups[bid]) groups[bid] = [];
+    groups[bid].push(p);
+  });
+  const sets = Object.keys(groups)
+    .filter(bid => {
+      const arr = groups[bid];
+      const ords = new Set(arr.map(x => getUnitSetOrder(x.id)));
+      return [0, 1, 2, 3, 4].every(k => ords.has(k));
+    })
+    .sort((a, b) => a.localeCompare(b));
+
+  if (sets.length === 0) return '';
+
+  if (sets.length > 6) {
+    return `
+      <div class="mb-4 px-4 py-3 rounded-2xl bg-gradient-to-r from-teal-50 to-sky-50 border border-teal-200 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+        <div class="text-teal-900 font-bold">
+          <span class="mr-1.5">📦</span>
+          각 소단원 <span class="font-black">개념서 + 1~4단계 문제집 5종 세트</span> 구매 시 <span class="text-rose-600 font-black">20% 할인 9,000원</span>
+          <span class="text-teal-700 font-medium ml-1">(단품 각 2,400원 · 정가 합계 12,000원)</span>
+        </div>
+        <span class="text-[11px] font-semibold text-teal-700">단원을 선택하거나 자료 상세에서 1클릭 세트 담기가 가능합니다.</span>
+      </div>`;
+  }
+
+  return `
+    <div class="mb-5 bg-gradient-to-br from-teal-50 via-white to-sky-50 rounded-2xl border border-teal-200 p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-full bg-teal-600 text-white text-[11px] font-black">20% 세트 할인</span>
+          <h3 class="text-sm sm:text-base font-black text-slate-900">소단원 5종 완성 세트 한 번에 담기</h3>
+        </div>
+        <span class="text-xs text-slate-500">개념서 + 1·2·3·4단계 (총 5권 · 12,000원 → <b class="text-rose-600">9,000원</b>)</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 ${sets.length >= 3 ? 'xl:grid-cols-3' : ''} gap-3">
+        ${sets.map(bid => {
+          const base = groups[bid].find(p => getUnitSetOrder(p.id) === 0) || groups[bid][0];
+          const unitLabel = base.unit || (String(base.title || '').match(/\d+-\(\d+\)\s*[^(]+/) || [base.title])[0].trim();
+          const pubShort = String(base.publisher || '').replace('천재교육', '천재');
+          const sum5 = [0, 1, 2, 3, 4].reduce((acc, k) => {
+            const found = groups[bid].find(x => getUnitSetOrder(x.id) === k);
+            return acc + (found ? Number(found.price) || 0 : 0);
+          }, 0);
+          const save = Math.max(0, sum5 - 9000);
+          return `
+            <div class="bg-white rounded-xl border border-teal-100 p-3.5 shadow-2xs flex flex-col justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-1.5 mb-1">
+                  <span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 text-[10px] font-bold">${esc(base.grade)} · ${esc(pubShort)}</span>
+                  <span class="text-[11px] text-slate-400 font-semibold">5권 완성 세트</span>
+                </div>
+                <div class="text-sm font-black text-slate-900 leading-snug break-keep">${esc(unitLabel)}</div>
+                <div class="mt-1 text-[11px] text-slate-500">개념서 + 1단계 피드백 · 2단계 적용 · 3단계 심화 · 4단계 실전</div>
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <div class="leading-tight">
+                  <div class="text-[11px] text-slate-400 line-through">${sum5.toLocaleString()}원</div>
+                  <div class="flex items-baseline gap-1">
+                    <span class="text-xs font-black text-rose-600">20%↓</span>
+                    <span class="text-base font-black text-slate-900">9,000원</span>
+                  </div>
+                </div>
+                <button type="button" onclick="addUnitSetToCart('${bid}', false, event)"
+                  class="px-3 py-2 rounded-lg bg-[#1A365D] hover:bg-[#132a4a] text-white text-xs font-extrabold whitespace-nowrap transition shadow-xs">
+                  5종 세트 담기
+                </button>
+              </div>
+              ${save > 0 ? `<div class="text-[10px] font-bold text-emerald-700 -mt-2 text-right">${save.toLocaleString()}원 절약</div>` : ''}
+            </div>`;
+        }).join('')}
+      </div>
+    </div>`;
 }
 
 function mkSearchItems() {
@@ -608,7 +700,7 @@ function mkGrid(list) {
     ? `<div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">${paged.map((item, idx) => mkRenderTitleRow(item, startIndex + idx + 1)).join('')}</div>`
     : `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">${paged.map(renderMarketProductCard).join('')}</div>`;
 
-  return body + mkRenderPagination(sorted.length, page, pageSize, totalPages);
+  return mkRenderUnitSetBar(sorted) + body + mkRenderPagination(sorted.length, page, pageSize, totalPages);
 }
 
 function mkSideItem(label, active, onclick, depth) {
