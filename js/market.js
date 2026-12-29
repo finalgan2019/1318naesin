@@ -229,7 +229,8 @@ function mkState() {
       section: null,   // null | 'grade' | 'naesin' | 'ebs'
       grade: null,     // 과정/학년
       book: null,      // EBS 교재
-      part: null,      // EBS 영역
+      part: null,      // EBS 영역 / 사관학교·경찰대학 구분
+      subPart: null,   // 사관학교 하위 폴더 ('입시요강' | '합격예측 점수' | '기출문제' | '실전 모의고사')
       gPub: '',        // 과정/학년: 교과서 출판사
       gSem: '',        // 과정/학년: 학기 ('1학기' | '2학기')
       gUnit: '',       // 과정/학년: 단원
@@ -247,7 +248,7 @@ function mkState() {
 
 function mkGo(next) {
   const m = mkState();
-  const keys = ['subject', 'section', 'grade', 'book', 'part'];
+  const keys = ['subject', 'section', 'grade', 'book', 'part', 'subPart'];
   keys.forEach(k => { m[k] = next[k] === undefined ? null : next[k]; });
   if (next.section !== 'naesin') { m.nGrade = ''; m.nPub = ''; m.nRegion = ''; m.nSchool = ''; }
   if (next.section !== 'grade') { m.gSubj = ''; m.gPub = ''; m.gSem = ''; m.gUnit = ''; }
@@ -352,6 +353,9 @@ function mkItems(opt) {
   if (opt.category) out = out.filter(p => p.category === opt.category);
   if (opt.book) out = out.filter(p => p.ebsBook === opt.book);
   if (opt.part) out = out.filter(p => p.ebsPart === opt.part);
+  if (opt.subPart) {
+    out = out.filter(p => p.unit === opt.subPart || (Array.isArray(p.tags) && p.tags.includes(opt.subPart)) || (p.title || '').includes(opt.subPart));
+  }
   if (opt.gPub) out = out.filter(p => p.publisher === opt.gPub);
   if (opt.gSem) out = out.filter(p => p.semester === opt.gSem || (!p.semester && (p.tags || []).includes(opt.gSem)));
   if (opt.gUnit) {
@@ -642,7 +646,12 @@ function mkSidebar(subject, cfg, m) {
   if (cfg.academy) {
     html += mkSideItem('사관학교 · 경찰대학 자료', m.section === 'academy' && !m.part, `mkGo({subject:${s}, section:'academy'})`, 0);
     if (m.section === 'academy') {
-      html += mkSideItem('사관학교 (육사·해사·공사·국간사)', m.part === '사관학교', `mkGo({subject:${s}, section:'academy', part:'사관학교'})`, 1);
+      html += mkSideItem('사관학교 (육사·해사·공사·국간사)', m.part === '사관학교' && !m.subPart, `mkGo({subject:${s}, section:'academy', part:'사관학교'})`, 1);
+      if (m.part === '사관학교') {
+        ['입시요강', '합격예측 점수', '기출문제', '실전 모의고사'].forEach(sp => {
+          html += mkSideItem(sp, m.subPart === sp, `mkGo({subject:${s}, section:'academy', part:'사관학교', subPart:'${sp}'})`, 2);
+        });
+      }
       html += mkSideItem('경찰대학', m.part === '경찰대학', `mkGo({subject:${s}, section:'academy', part:'경찰대학'})`, 1);
     }
   }
@@ -885,6 +894,37 @@ function renderMarketPage() {
         <h3 class="text-base font-extrabold text-slate-900 mb-3">사관학교 · 경찰대학 전체 자료</h3>
         ${mkSortBar(all.length)}
         ${mkGrid(all)}`;
+    } else if (m.part === '사관학교' && !m.subPart) {
+      const allMil = mkItems({ subject, category: '사관학교·경찰대', part: '사관학교' });
+      const milFolders = [
+        { name: '입시요강', desc: '모집 요강 · 전형 일정 · 선발 기준', icon: '📋' },
+        { name: '합격예측 점수', desc: '역대 합격선 · 등급컷 · 배치 참고', icon: '📊' },
+        { name: '기출문제', desc: '1차 학과시험 연도별 기출 · 해설', icon: '📝' },
+        { name: '실전 모의고사', desc: '실전 대비 모의고사 · 변형 문제', icon: '🎯' }
+      ];
+      main = `
+        ${mkCrumbs(crumbs.concat([{ label: '사관학교 (육사·해사·공사·국간사)' }]))}
+        ${mkTitle('사관학교 (육사·해사·공사·국간사)', `${subject} 사관학교 자료 폴더를 선택하세요.`)}
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+          ${milFolders.map(f => mkFolder(
+            f.name,
+            f.desc,
+            mkItems({ subject, category: '사관학교·경찰대', part: '사관학교', subPart: f.name }).length,
+            `mkGo({subject:${sq}, section:'academy', part:'사관학교', subPart:'${f.name}'})`,
+            f.icon
+          )).join('')}
+        </div>
+        <h3 class="text-base font-extrabold text-slate-900 mb-3">사관학교 전체 자료</h3>
+        ${mkSortBar(allMil.length)}
+        ${mkGrid(allMil)}`;
+    } else if (m.part === '사관학교' && m.subPart) {
+      const list = mkItems({ subject, category: '사관학교·경찰대', part: '사관학교', subPart: m.subPart });
+      const milCrumb = { label: '사관학교 (육사·해사·공사·국간사)', go: `mkGo({subject:${sq}, section:'academy', part:'사관학교'})` };
+      main = `
+        ${mkCrumbs(crumbs.concat([milCrumb, { label: m.subPart }]))}
+        ${mkTitle(`사관학교 · ${m.subPart}`, `${subject} 사관학교 ${m.subPart} 자료입니다.`)}
+        ${mkSortBar(list.length)}
+        ${mkGrid(list)}`;
     } else {
       const list = mkItems({ subject, category: '사관학교·경찰대', part: m.part });
       const subLabel = m.part === '사관학교' ? '사관학교 (육사·해사·공사·국간사)' : '경찰대학';
@@ -964,6 +1004,37 @@ function renderMarketPage() {
         <h3 class="text-base font-extrabold text-slate-900 mb-3">사관학교 · 경찰대학 전체 자료</h3>
         ${mkSortBar(all.length)}
         ${mkGrid(all)}`;
+    } else if (m.part === '사관학교' && !m.subPart) {
+      const allMil = mkItems({ subject, category: '사관학교·경찰대', part: '사관학교' });
+      const milFolders = [
+        { name: '입시요강', desc: '모집 요강 · 전형 일정 · 선발 기준', icon: '📋' },
+        { name: '합격예측 점수', desc: '역대 합격선 · 등급컷 · 배치 참고', icon: '📊' },
+        { name: '기출문제', desc: '1차 학과시험 연도별 기출 · 해설', icon: '📝' },
+        { name: '실전 모의고사', desc: '실전 대비 모의고사 · 변형 문제', icon: '🎯' }
+      ];
+      main = `
+        ${mkCrumbs(crumbs.concat([{ label: '사관학교 (육사·해사·공사·국간사)' }]))}
+        ${mkTitle('사관학교 (육사·해사·공사·국간사)', `${subject} 사관학교 자료 폴더를 선택하세요.`)}
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+          ${milFolders.map(f => mkFolder(
+            f.name,
+            f.desc,
+            mkItems({ subject, category: '사관학교·경찰대', part: '사관학교', subPart: f.name }).length,
+            `mkGo({subject:${sq}, section:'academy', part:'사관학교', subPart:'${f.name}'})`,
+            f.icon
+          )).join('')}
+        </div>
+        <h3 class="text-base font-extrabold text-slate-900 mb-3">사관학교 전체 자료</h3>
+        ${mkSortBar(allMil.length)}
+        ${mkGrid(allMil)}`;
+    } else if (m.part === '사관학교' && m.subPart) {
+      const list = mkItems({ subject, category: '사관학교·경찰대', part: '사관학교', subPart: m.subPart });
+      const milCrumb = { label: '사관학교 (육사·해사·공사·국간사)', go: `mkGo({subject:${sq}, section:'academy', part:'사관학교'})` };
+      main = `
+        ${mkCrumbs(crumbs.concat([milCrumb, { label: m.subPart }]))}
+        ${mkTitle(`사관학교 · ${m.subPart}`, `${subject} 사관학교 ${m.subPart} 자료입니다.`)}
+        ${mkSortBar(list.length)}
+        ${mkGrid(list)}`;
     } else {
       const list = mkItems({ subject, category: '사관학교·경찰대', part: m.part });
       const subLabel = m.part === '사관학교' ? '사관학교 (육사·해사·공사·국간사)' : '경찰대학';
