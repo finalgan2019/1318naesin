@@ -480,7 +480,7 @@ function renderAdminForm(p) {
           <label class="${label}">교과서 출판사 (선택)</label>
           <select id="af_publisher" class="${input}">
             <option value="">선택 안 함</option>
-            ${Array.from(new Set([...(((marketCfg(v.subject) || {}).naesin || { publishers: [] }).publishers), '천재교육(노)', '천재교육(정)', '천재교육(박)', '천재교육(이)', '비상교육(박)', '비상교육(강)', '미래엔', '신사고', '창비', '해냄에듀', '지학사', '동아출판', '금성출판사', 'YBM(한)', 'YBM(박)', '능률(김)', '능률(양)'])).map(x => `<option ${v.publisher === x ? 'selected' : ''}>${x}</option>`).join('')}
+            ${Array.from(new Set([...(((marketCfg(v.subject) || {}).naesin || { publishers: [] }).publishers), '천재교육(노)', '천재교육(정)', '천재(김수학)', '천재(김종철)', '천재교육(이)', '비상(강호영)', '비상(박영민)', '비상교육(박)', '비상교육(강)', '미래엔(신유식)', '미래엔', '동아(최두호)', '신사고', '창비', '해냄에듀', '지학사', '동아출판', '금성출판사', 'YBM(한)', 'YBM(박)', '능률(김)', '능률(양)'])).map(x => `<option ${v.publisher === x ? 'selected' : ''}>${x}</option>`).join('')}
           </select>
         </div>
         <div>
