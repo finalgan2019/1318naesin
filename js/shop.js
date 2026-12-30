@@ -5,7 +5,7 @@
  */
 const CART_STORAGE_KEY = 'cart_ids_v1';
 const UNIT_SET_PRICE = 9000;
-const UNIT_SET_ID_RE = /^(p_mid\d+_(?:no|jh)_\d+_\d+)(?:_s([1-4]))?$/;
+const UNIT_SET_ID_RE = /^(p_v?mid\d+_(?:no|jh|pym|phs)_\d+_\d+)(?:_s([1-4]))?$/;
 let cartRestored = false;
 
 function getUnitSetBaseId(id) {
