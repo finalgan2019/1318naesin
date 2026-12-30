@@ -11,6 +11,10 @@ const adminState = {
   filesByProduct: {}, // { [productId]: { product_id, file_path, file_name } }
   filesLoading: false,
   filesLoadedForUser: null,
+  extractedByProduct: {}, // { [productId]: { originalCount, twinCount, already } }
+  extractingIds: new Set(),
+  extractedLoading: false,
+  extractedLoadedForUser: null,
   selectedIds: new Set(),
   busy: false,
   message: '',
@@ -174,6 +178,44 @@ function adminIsPdfFile(fileInfo) {
   return name.endsWith('.pdf') || path.endsWith('.pdf');
 }
 
+const ADMIN_DUPLICATE_EXTRACT_MSG = '이미 문제은행 DB와 쌍둥이 문항이 생성된 자료입니다.';
+
+function adminGetExtractApiUrl() {
+  const cfg = (typeof window !== 'undefined' && window.APP_CONFIG) ? window.APP_CONFIG : {};
+  if (cfg.EXTRACT_API_URL && String(cfg.EXTRACT_API_URL).trim()) {
+    return String(cfg.EXTRACT_API_URL).trim();
+  }
+  const host = (typeof location !== 'undefined' && location.hostname) ? location.hostname : '';
+  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
+    return '/api/admin/extract-questions';
+  }
+  const base = String(cfg.SUPABASE_URL || '').replace(/\/+$/, '');
+  return base ? `${base}/functions/v1/extract-questions` : '/api/admin/extract-questions';
+}
+
+function adminShowExtractMsg(msg, type = 'info') {
+  adminState.message = msg;
+  adminState.messageType = type;
+  const banner = document.getElementById('adminMsgBanner');
+  if (banner) {
+    banner.textContent = msg;
+    banner.className = `p-3 rounded-xl text-xs font-semibold ${type === 'error' ? 'bg-red-50 border border-red-200 text-red-700' : 'bg-teal-50 border border-teal-200 text-teal-800'}`;
+  }
+  if (typeof showToast === 'function') showToast(msg, type);
+}
+
+function renderAdminExtractButton(p, fileInfo) {
+  if (!adminIsPdfFile(fileInfo)) return '';
+  const pid = p.id;
+  if (adminState.extractingIds && adminState.extractingIds.has(pid)) {
+    return `<button type="button" disabled class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[11px] font-bold whitespace-nowrap cursor-wait"><svg class="w-3 h-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>생성 중...</button>`;
+  }
+  if (adminState.extractedByProduct && adminState.extractedByProduct[pid]) {
+    return `<button type="button" onclick="adminExtractQuestions('${esc(pid)}')" class="px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition whitespace-nowrap" title="${esc(ADMIN_DUPLICATE_EXTRACT_MSG)}">탑재 완료</button>`;
+  }
+  return `<button type="button" onclick="adminExtractQuestions('${esc(pid)}')" class="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition whitespace-nowrap" title="PDF에서 지문·문항 추출 및 쌍둥이 문항 자동 생성">DB+쌍둥이</button>`;
+}
+
 function renderAdminFileCell(p) {
   const info = adminState.filesByProduct[p.id];
   if (info && info.file_path) {
@@ -184,6 +226,7 @@ function renderAdminFileCell(p) {
         <button type="button" onclick="adminDownloadFile('${esc(p.id)}')" title="${esc(fName)}" class="px-2 py-0.5 rounded bg-[#E8F9FD] hover:bg-[#00B0E1] text-[#0095C2] hover:text-white text-[11px] font-bold transition whitespace-nowrap">
           파일 다운
         </button>
+        ${renderAdminExtractButton(p, info)}
       </div>`;
   }
   if (adminState.filesLoading && adminState.filesLoadedForUser !== (authState.user && authState.user.id)) {
@@ -250,16 +293,24 @@ async function adminLoadFiles(force = false) {
     adminRefreshFileDom(adminState.editingId);
   }
   try {
-    const { data, error } = await authState.client
-      .from('product_files')
-      .select('product_id, file_path, file_name');
-    if (error) throw error;
+    const PAGE_SIZE = 1000;
+    const allRows = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await authState.client
+        .from('product_files')
+        .select('product_id, file_path, file_name')
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) throw error;
+      if (Array.isArray(data) && data.length) allRows.push(...data);
+      if (!Array.isArray(data) || data.length < PAGE_SIZE) break;
+    }
     const map = {};
-    (data || []).forEach(r => {
+    allRows.forEach(r => {
       if (r && r.product_id && r.file_path) map[r.product_id] = r;
     });
     adminState.filesByProduct = map;
     adminState.filesLoadedForUser = authState.user.id;
+    setTimeout(() => adminLoadExtractedStatus(false), 0);
   } catch (err) {
     console.error('판매 파일 목록 조회 실패:', err && err.message ? err.message : err);
   } finally {
@@ -271,6 +322,150 @@ async function adminLoadFiles(force = false) {
         renderApp();
       }
     }
+  }
+}
+
+async function adminGetAccessToken() {
+  if (!authState || !authState.client || !authState.client.auth) return '';
+  const { data } = await authState.client.auth.getSession();
+  return (data && data.session && data.session.access_token) ? data.session.access_token : '';
+}
+
+async function adminLoadExtractedStatus(force = false) {
+  if (!isAdminUser() || !authState.client) return;
+  if (adminState.extractedLoading) return;
+  if (!force && adminState.extractedLoadedForUser === authState.user.id) return;
+
+  adminState.extractedLoading = true;
+  let loaded = false;
+  try {
+    const token = await adminGetAccessToken();
+    if (token) {
+      const apiUrl = adminGetExtractApiUrl();
+      const resp = await fetch(apiUrl, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (resp.ok) {
+        const json = await resp.json();
+        const nextMap = {};
+        const ids = Array.isArray(json && json.extractedIds) ? json.extractedIds : [];
+        const counts = (json && json.counts) || {};
+        ids.forEach(id => {
+          nextMap[id] = counts[id] || { already: true };
+        });
+        adminState.extractedByProduct = nextMap;
+        loaded = true;
+      }
+    }
+  } catch (_) {
+    // 정적 배포/미기동 환경에서는 DB 폴백으로 계속 진행
+  }
+
+  if (!loaded) {
+    try {
+      const { data, error } = await authState.client
+        .from('material_extractions')
+        .select('material_id, original_count, twin_count');
+      if (!error && Array.isArray(data)) {
+        const nextMap = { ...(adminState.extractedByProduct || {}) };
+        data.forEach(r => {
+          if (r && r.material_id) {
+            nextMap[r.material_id] = {
+              originalCount: Number(r.original_count) || 0,
+              twinCount: Number(r.twin_count) || 0
+            };
+          }
+        });
+        adminState.extractedByProduct = nextMap;
+      }
+    } catch (_) {
+      // material_extractions 테이블 미생성 시 조용히 무시
+    }
+  }
+
+  adminState.extractedLoadedForUser = authState.user.id;
+  adminState.extractedLoading = false;
+  if (appState.currentPage === 'admin') {
+    adminRefreshFileDom(adminState.editingId);
+  }
+}
+
+async function adminExtractQuestions(productId) {
+  if (!isAdminUser()) {
+    adminShowExtractMsg('관리자 로그인이 필요합니다.', 'error');
+    return;
+  }
+  const pid = String(productId || '').trim();
+  if (!pid) return;
+
+  // 이미 탑재 완료된 자료는 API를 호출하지 않고 즉시 안내 문구 표시
+  if (adminState.extractedByProduct && adminState.extractedByProduct[pid]) {
+    adminShowExtractMsg(ADMIN_DUPLICATE_EXTRACT_MSG, 'info');
+    return;
+  }
+  if (!adminState.extractingIds) adminState.extractingIds = new Set();
+  if (adminState.extractingIds.has(pid)) return;
+
+  const fileInfo = adminState.filesByProduct[pid];
+  if (!fileInfo || !adminIsPdfFile(fileInfo)) {
+    adminShowExtractMsg('PDF 파일이 등록된 자료만 추출할 수 있습니다.', 'error');
+    return;
+  }
+
+  adminState.extractingIds.add(pid);
+  adminRefreshFileDom(pid);
+
+  try {
+    const token = await adminGetAccessToken();
+    if (!token) {
+      throw new Error('관리자 로그인 세션을 확인할 수 없습니다.');
+    }
+    const apiUrl = adminGetExtractApiUrl();
+    const resp = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ materialId: pid })
+    });
+    const data = await resp.json().catch(() => ({}));
+
+    if (resp.status === 409) {
+      adminState.extractedByProduct[pid] = {
+        originalCount: Number(data.originalCount) || 0,
+        twinCount: Number(data.twinCount) || 0,
+        already: true
+      };
+      adminShowExtractMsg(data.error || ADMIN_DUPLICATE_EXTRACT_MSG, 'info');
+      return;
+    }
+    if (!resp.ok || data.ok === false) {
+      throw new Error(data.error || `문제은행 추출 실패 (HTTP ${resp.status})`);
+    }
+
+    const origCnt = Number(data.originalCount) || 0;
+    const twinCnt = Number(data.twinCount) || 0;
+    adminState.extractedByProduct[pid] = { originalCount: origCnt, twinCount: twinCnt };
+
+    // 기존 문제은행 / 시험지 만들기 캐시 즉시 무효화
+    if (typeof qbState !== 'undefined' && qbState) {
+      qbState.dbCache = {};
+    }
+    if (typeof qbAdminState !== 'undefined' && qbAdminState) {
+      qbAdminState.loadedSubject = null;
+    }
+
+    adminShowExtractMsg(
+      data.message || `문제은행 DB 저장 및 쌍둥이 생성 완료 (원본 ${origCnt}문항 + 쌍둥이 ${twinCnt}문항)`,
+      'success'
+    );
+  } catch (err) {
+    adminShowExtractMsg(err && err.message ? err.message : '문제은행 추출 중 오류가 발생했습니다.', 'error');
+  } finally {
+    adminState.extractingIds.delete(pid);
+    adminRefreshFileDom(pid);
   }
 }
 

@@ -156,7 +156,8 @@ function renderApp() {
       container.innerHTML = renderHomePage();
   }
 
-  // Lucide 아이콘 갱신
+  // Lucide 아이콘 갱신 + 하단 일괄구매 플로팅 바 동기화
+  if (typeof renderBulkActionFloatingBar === 'function') renderBulkActionFloatingBar();
   setTimeout(() => {
     lucide.createIcons();
   }, 10);
@@ -782,6 +783,7 @@ function renderRankRow(item, rank, theme) {
           <span class="font-bold text-[#0095C2]">${item.grade || ''}</span>
           <span class="text-[#D0D7D9]">·</span>
           <span class="text-[#758185] font-medium">${item.subject || ''}${item.publisher ? ` · ${item.publisher}` : ''}</span>
+          ${Number(item.price) > 0 ? `<label onclick="event.stopPropagation()" title="일괄구매 선택" class="inline-flex items-center justify-center w-4 h-4 rounded bg-white border border-slate-300 cursor-pointer shrink-0"><input type="checkbox" data-bulk-check="${item.id}" ${typeof isBulkSelected === 'function' && isBulkSelected(item.id) ? 'checked' : ''} onchange="toggleBulkSelect('${item.id}', event)" class="w-3 h-3 accent-[#00B0E1] cursor-pointer"></label>` : ''}
           <span class="px-1.5 py-0 rounded text-[9px] font-extrabold ${item.format === 'HWP' ? 'bg-blue-50 text-blue-600' : 'bg-rose-50 text-rose-500'}">${item.format || 'PDF'}</span>
         </div>
         <div class="text-[13px] sm:text-[14px] font-bold text-[#222222] line-clamp-1">${item.title}</div>
@@ -936,9 +938,12 @@ function renderTopProductCard(item, rank) {
         ${rank}
       </div>
 
-      <!-- Format Tag -->
-      <div class="absolute top-3 right-3 z-10 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${item.format === 'HWP' ? 'bg-blue-600 text-white' : 'bg-[#F65C5C] text-white'} shadow-sm">
-        ${item.format || 'PDF'}
+      <!-- Format Tag + Bulk Select Checkbox -->
+      <div class="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+        ${Number(item.price) > 0 ? `<label onclick="event.stopPropagation()" title="일괄구매 선택" class="w-5 h-5 rounded bg-white/95 hover:bg-white border border-slate-300 shadow-sm flex items-center justify-center cursor-pointer"><input type="checkbox" data-bulk-check="${item.id}" ${typeof isBulkSelected === 'function' && isBulkSelected(item.id) ? 'checked' : ''} onchange="toggleBulkSelect('${item.id}', event)" class="w-3.5 h-3.5 accent-[#00B0E1] cursor-pointer rounded-xs"></label>` : ''}
+        <div class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${item.format === 'HWP' ? 'bg-blue-600 text-white' : 'bg-[#F65C5C] text-white'} shadow-sm">
+          ${item.format || 'PDF'}
+        </div>
       </div>
 
       <!-- Thumbnail image wrapper -->
@@ -1384,20 +1389,24 @@ function renderMarketProductCard(item) {
     ? Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100)
     : 0;
 
+  const isChecked = !isFree && typeof isBulkSelected === 'function' && isBulkSelected(item.id);
   return `
-    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-xl transition-all duration-300 hover:-translate-y-1 flex flex-col group">
+    <div data-bulk-card="${item.id}" class="bg-white rounded-2xl border ${isChecked ? 'ring-2 ring-[#00B0E1] border-[#00B0E1]' : 'border-slate-200'} overflow-hidden hover:shadow-xl transition-all duration-300 hover:-translate-y-1 flex flex-col group">
       
       <!-- Thumbnail wrapper -->
       <div class="relative h-44 overflow-hidden bg-slate-100 cursor-pointer" onclick="navigateTo('product-detail', '${item.id}')">
         <img src="${item.thumbnail}" alt="${item.title}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
         
-        <!-- Format Badge -->
-        <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded text-[10px] font-extrabold ${item.format === 'HWP' ? 'bg-blue-600 text-white' : 'bg-red-500 text-white'} shadow-sm">
-          ${item.format}
-        </span>
+        <!-- Checkbox (Left of PDF) + Format Badge -->
+        <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
+          ${!isFree ? `<label onclick="event.stopPropagation()" title="일괄구매 선택" class="w-5 h-5 rounded bg-white/95 hover:bg-white border border-slate-300 shadow-sm flex items-center justify-center cursor-pointer"><input type="checkbox" data-bulk-check="${item.id}" ${isChecked ? 'checked' : ''} onchange="toggleBulkSelect('${item.id}', event)" class="w-3.5 h-3.5 accent-[#00B0E1] cursor-pointer rounded-xs"></label>` : ''}
+          <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${item.format === 'HWP' ? 'bg-blue-600 text-white' : 'bg-red-500 text-white'} shadow-sm">
+            ${item.format}
+          </span>
+        </div>
 
         <!-- Preview Sample Hover Tag -->
-        <div class="absolute inset-0 bg-slate-900/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+        <div class="absolute inset-0 z-10 bg-slate-900/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
           <span class="px-3 py-1.5 rounded-full bg-white text-slate-900 text-xs font-bold shadow-lg flex items-center gap-1.5">
             <i data-lucide="file-search" class="w-3.5 h-3.5 text-teal-600"></i> 미리보기 샘플 확인
           </span>

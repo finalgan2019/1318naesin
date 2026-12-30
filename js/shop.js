@@ -117,6 +117,199 @@ function addUnitSetToCart(baseId, buyImmediately = false, event = null) {
   }
 }
 
+// ==========================================
+// 자료 다중 선택 · 일괄 장바구니 담기 / 일괄구매
+// ==========================================
+const bulkSelectState = { ids: new Set() };
+
+function isBulkSelected(prodId) {
+  return bulkSelectState.ids.has(String(prodId || ''));
+}
+
+function getBulkSelectedProducts() {
+  if (typeof MOCK_PRODUCTS === 'undefined') return [];
+  return Array.from(bulkSelectState.ids)
+    .map(id => MOCK_PRODUCTS.find(p => p.id === id))
+    .filter(Boolean);
+}
+
+function toggleBulkSelect(prodId, event = null) {
+  if (event && event.stopPropagation) event.stopPropagation();
+  const id = String(prodId || '').trim();
+  if (!id) return;
+  if (bulkSelectState.ids.has(id)) {
+    bulkSelectState.ids.delete(id);
+  } else {
+    bulkSelectState.ids.add(id);
+  }
+  syncBulkSelectUi();
+}
+
+function toggleBulkSelectPage(ids, checked) {
+  const list = Array.isArray(ids) ? ids : [];
+  list.forEach(rawId => {
+    const id = String(rawId || '').trim();
+    if (!id) return;
+    if (checked) {
+      const prod = (typeof MOCK_PRODUCTS !== 'undefined') ? MOCK_PRODUCTS.find(p => p.id === id) : null;
+      if (!prod || Number(prod.price) > 0) bulkSelectState.ids.add(id);
+    } else {
+      bulkSelectState.ids.delete(id);
+    }
+  });
+  syncBulkSelectUi();
+}
+
+function clearBulkSelect() {
+  bulkSelectState.ids.clear();
+  syncBulkSelectUi();
+}
+
+function addSelectedToCart(buyImmediately = false) {
+  const selected = getBulkSelectedProducts().filter(p => Number(p.price) > 0);
+  if (selected.length === 0) {
+    if (typeof showToast === 'function') showToast('구매할 자료를 먼저 체크해주세요.', 'info');
+    return;
+  }
+  let added = 0;
+  selected.forEach(prod => {
+    if (!appState.cart.find(c => c.id === prod.id)) {
+      appState.cart.push({ ...prod, qty: 1 });
+      added += 1;
+    }
+  });
+  updateCartBadge();
+  if (typeof renderCartDrawer === 'function') renderCartDrawer();
+  bulkSelectState.ids.clear();
+  syncBulkSelectUi();
+  if (typeof showToast === 'function') {
+    showToast(
+      added > 0
+        ? `선택한 ${added}개 자료가 장바구니에 담겼습니다.`
+        : '선택한 자료가 이미 장바구니에 모두 담겨 있습니다.',
+      added > 0 ? 'success' : 'info'
+    );
+  }
+  if (buyImmediately && typeof toggleCartDrawer === 'function') {
+    toggleCartDrawer(true);
+  }
+}
+
+function mkRenderBulkBar(pagePaidIds) {
+  const ids = Array.isArray(pagePaidIds) ? pagePaidIds.filter(Boolean) : [];
+  if (!ids.length) return '';
+  const selected = getBulkSelectedProducts();
+  const pricing = computeCartPricing(selected);
+  const allChecked = ids.length > 0 && ids.every(id => isBulkSelected(id));
+  const encodedIds = ids.map(id => `'${String(id).replace(/'/g, "\\'")}'`).join(',');
+
+  return `
+    <div id="mkBulkBar" data-page-ids="${ids.join(',')}"
+      class="mb-4 px-4 py-2.5 rounded-2xl border transition flex flex-wrap items-center justify-between gap-2.5 ${selected.length > 0 ? 'bg-[#EEFBFE] border-[#00B0E1]' : 'bg-white border-slate-200'}">
+      <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+        <label class="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
+          <input type="checkbox" ${allChecked ? 'checked' : ''}
+            onchange="toggleBulkSelectPage([${encodedIds}], this.checked)"
+            class="w-4 h-4 accent-[#00B0E1] cursor-pointer rounded-xs">
+          <span>이 페이지 전체 선택 (${ids.length}건)</span>
+        </label>
+        ${selected.length > 0 ? `
+          <span class="text-slate-300">|</span>
+          <span class="text-xs font-extrabold text-[#1A365D]">
+            선택 <span class="text-[#0095C2]">${selected.length}</span>개 · 합계 ${pricing.finalTotal.toLocaleString()}원
+          </span>
+          ${pricing.setDiscount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-black">5종 세트 -${pricing.setDiscount.toLocaleString()}원 적용</span>` : ''}
+        ` : `<span class="text-xs text-slate-400">PDF 옆 네모 칸을 체크해 한 번에 담거나 일괄구매하세요.</span>`}
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        ${selected.length > 0 ? `
+          <button type="button" onclick="clearBulkSelect()"
+            class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition">
+            선택 해제
+          </button>
+        ` : ''}
+        <button type="button" onclick="addSelectedToCart(false)" ${selected.length === 0 ? 'disabled' : ''}
+          class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${selected.length > 0 ? 'bg-white hover:bg-teal-50 border border-teal-500 text-teal-700' : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'}">
+          장바구니 담기
+        </button>
+        <button type="button" onclick="addSelectedToCart(true)" ${selected.length === 0 ? 'disabled' : ''}
+          class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${selected.length > 0 ? 'bg-[#1A365D] hover:bg-[#132a4a] text-white shadow-xs' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}">
+          일괄구매${selected.length > 0 ? ` (${pricing.finalTotal.toLocaleString()}원)` : ''}
+        </button>
+      </div>
+    </div>`;
+}
+
+function renderBulkActionFloatingBar() {
+  if (typeof document === 'undefined') return;
+  const page = (typeof appState !== 'undefined' && appState.currentPage) ? appState.currentPage : '';
+  const selected = getBulkSelectedProducts().filter(p => Number(p.price) > 0);
+  let bar = document.getElementById('bulkActionFloatingBar');
+
+  const show = (page === 'home' || page === 'market') && selected.length > 0;
+  if (!show) {
+    if (bar) bar.remove();
+    return;
+  }
+
+  const pricing = computeCartPricing(selected);
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'bulkActionFloatingBar';
+    bar.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[95vw] w-auto bg-[#1A365D]/95 backdrop-blur-md text-white px-4 sm:px-5 py-3 rounded-2xl shadow-2xl border border-white/15 flex flex-wrap items-center justify-center gap-3';
+    document.body.appendChild(bar);
+  }
+
+  bar.innerHTML = `
+    <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+      <span class="px-2 py-0.5 rounded-full bg-[#00B0E1] text-white text-xs font-black">선택 ${selected.length}개</span>
+      <span class="font-extrabold">합계 ${pricing.finalTotal.toLocaleString()}원</span>
+      ${pricing.setDiscount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/90 text-white text-[10px] font-black">5종 세트 -${pricing.setDiscount.toLocaleString()}원 적용</span>` : ''}
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="clearBulkSelect()"
+        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition whitespace-nowrap">
+        선택 해제
+      </button>
+      <button type="button" onclick="addSelectedToCart(false)"
+        class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-[#1A365D] text-xs font-extrabold transition whitespace-nowrap">
+        장바구니 담기
+      </button>
+      <button type="button" onclick="addSelectedToCart(true)"
+        class="px-3.5 py-1.5 rounded-lg bg-[#00B0E1] hover:bg-[#0095C2] text-white text-xs font-extrabold transition whitespace-nowrap shadow-xs">
+        일괄구매
+      </button>
+    </div>`;
+}
+
+function syncBulkSelectUi() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('[data-bulk-check]').forEach(el => {
+    const id = el.getAttribute('data-bulk-check');
+    el.checked = isBulkSelected(id);
+  });
+  document.querySelectorAll('[data-bulk-card]').forEach(el => {
+    const id = el.getAttribute('data-bulk-card');
+    const selected = isBulkSelected(id);
+    if (el.classList && el.classList.toggle) {
+      el.classList.toggle('ring-2', selected);
+      el.classList.toggle('ring-[#00B0E1]', selected);
+      el.classList.toggle('border-[#00B0E1]', selected);
+    }
+  });
+  const topBar = document.getElementById('mkBulkBar');
+  if (topBar) {
+    const rawIds = topBar.getAttribute('data-page-ids') || '';
+    const pageIds = rawIds ? rawIds.split(',').filter(Boolean) : [];
+    const wrap = document.createElement('div');
+    wrap.innerHTML = mkRenderBulkBar(pageIds);
+    if (wrap.firstElementChild) {
+      topBar.replaceWith(wrap.firstElementChild);
+    }
+  }
+  renderBulkActionFloatingBar();
+}
+
 function saveCartIds() {
   if (!cartRestored) return; // 복원 전에 빈 장바구니로 덮어쓰지 않도록
   try {

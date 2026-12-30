@@ -579,8 +579,9 @@ function mkRenderTitleRow(item, rowNum) {
     : 0;
   const subMeta = item.school || item.publisher || '';
 
+  const isChecked = !isFree && typeof isBulkSelected === 'function' && isBulkSelected(item.id);
   return `
-    <div class="px-4 py-3.5 hover:bg-slate-50/90 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+    <div data-bulk-card="${item.id}" class="px-4 py-3.5 hover:bg-slate-50/90 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${isChecked ? 'ring-2 ring-[#00B0E1] border-[#00B0E1] bg-[#EEFBFE]/40' : ''}">
       <div class="min-w-0 flex-1 flex items-start sm:items-center gap-3">
         <span class="hidden sm:inline-block w-8 text-center text-xs font-bold text-slate-400 tabular-nums shrink-0">${rowNum}</span>
         <div class="min-w-0 flex-1">
@@ -591,6 +592,7 @@ function mkRenderTitleRow(item, rowNum) {
               : item.category === '내신기출'
                 ? `<span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 text-[11px] font-semibold">내신 기출</span>`
                 : ''}
+            ${!isFree ? `<label onclick="event.stopPropagation()" title="일괄구매 선택" class="inline-flex items-center justify-center w-4 h-4 rounded bg-white border border-slate-300 cursor-pointer shrink-0"><input type="checkbox" data-bulk-check="${item.id}" ${isChecked ? 'checked' : ''} onchange="toggleBulkSelect('${item.id}', event)" class="w-3.5 h-3.5 accent-[#00B0E1] cursor-pointer rounded-xs"></label>` : ''}
             <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${item.format === 'HWP' ? 'bg-blue-600 text-white' : 'bg-red-500 text-white'}">${esc(item.format)}</span>
             ${subMeta ? `<span class="text-[11px] text-slate-400 truncate">${esc(subMeta)}</span>` : ''}
             ${item.pages ? `<span class="text-[11px] text-slate-400">· ${Number(item.pages)}쪽</span>` : ''}
@@ -701,12 +703,14 @@ function mkGrid(list) {
 
   const startIndex = (page - 1) * pageSize;
   const paged = sorted.slice(startIndex, startIndex + pageSize);
+  const pagedPaidIds = paged.filter(x => Number(x.price) > 0).map(x => x.id);
+  const bulkBar = (typeof mkRenderBulkBar === 'function') ? mkRenderBulkBar(pagedPaidIds) : '';
 
   const body = m.viewMode === 'list'
     ? `<div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">${paged.map((item, idx) => mkRenderTitleRow(item, startIndex + idx + 1)).join('')}</div>`
     : `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">${paged.map(renderMarketProductCard).join('')}</div>`;
 
-  return mkRenderUnitSetBar(sorted) + body + mkRenderPagination(sorted.length, page, pageSize, totalPages);
+  return mkRenderUnitSetBar(sorted) + bulkBar + body + mkRenderPagination(sorted.length, page, pageSize, totalPages);
 }
 
 function mkSideItem(label, active, onclick, depth) {
