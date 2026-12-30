@@ -348,7 +348,13 @@ function mfResetAll() {
 
 // ---------- 자료 고르기 ----------
 function mkItems(opt) {
-  let out = MOCK_PRODUCTS.filter(p => !opt.subject || p.subject === opt.subject);
+  let out = MOCK_PRODUCTS.filter(p => {
+    if (!opt.subject) return true;
+    if (opt.subject === '사관학교·경찰대학') {
+      return p.subject === '사관학교·경찰대학' || p.category === '사관학교·경찰대';
+    }
+    return p.subject === opt.subject;
+  });
   if (opt.grade) out = out.filter(p => p.grade === opt.grade);
   if (opt.category) out = out.filter(p => p.category === opt.category);
   if (opt.book) out = out.filter(p => p.ebsBook === opt.book);

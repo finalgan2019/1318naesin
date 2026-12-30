@@ -82,11 +82,18 @@ async function loadCatalog() {
   if (!client) return;
   setCatalogLoading(true);
   try {
-    const { data: prods, error } = await client
-      .from('products')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (error) throw error;
+    const PAGE_SIZE = 1000;
+    const prods = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data: batch, error } = await client
+        .from('products')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) throw error;
+      if (batch && batch.length > 0) prods.push(...batch);
+      if (!batch || batch.length < PAGE_SIZE) break;
+    }
 
     catalogState.dbProducts = (prods || []).map(mapProductRow);
     const published = catalogState.dbProducts.filter(p => p.isPublished);
