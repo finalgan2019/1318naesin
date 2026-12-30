@@ -42,3 +42,6 @@ create policy "Admins can manage material_extractions"
       where id = auth.uid() and role = 'admin'
     )
   );
+
+grant all on table public.material_extractions to service_role;
+grant select, insert, update, delete on table public.material_extractions to authenticated;

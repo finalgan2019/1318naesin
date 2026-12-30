@@ -353,5 +353,12 @@ const CURRICULUM_DATA = {
         '천재교육': ['Lesson 1. Deep Comprehension', 'Lesson 2. Writing with Evidence', 'Lesson 3. Global Topics', 'Lesson 4. Practical Writing']
       }
     }
+  },
+  '통합과학': {
+    '고1': {
+      '전 출판사 공통(2022 개정)': {
+        '통합과학1': ['1단원 과학의 기초', '2단원 물질과 규칙성', '3단원 시스템과 상호작용']
+      }
+    }
   }
 };
