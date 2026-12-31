@@ -4,7 +4,7 @@
 //   supabase secrets set GEMINI_API_KEY=... GEMINI_MODEL=gemini-3.5-flash-lite
 // (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase 런타임에서 자동 주입됨)
 
-const DUPLICATE_MESSAGE = '이미 문제은행 DB와 쌍둥이 문항이 생성된 자료입니다.';
+const DUPLICATE_MESSAGE = '이미 문제은행 DB와 변형 문항이 생성된 자료입니다.';
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 const CIRCLED = ['①', '②', '③', '④', '⑤'];
@@ -120,8 +120,10 @@ function normalizeChoices(rawChoices: unknown, type: string): string[] {
 
 function ensureTwinPrefix(stem: string): string {
   const s = String(stem || '').trim();
-  if (!s) return '[쌍둥이] 변형 문항';
-  return s.startsWith('[쌍둥이]') ? s : `[쌍둥이] ${s}`;
+  if (!s) return '[변형] 변형 문항';
+  if (s.startsWith('[변형]')) return s;
+  if (s.startsWith('[쌍둥이]')) return s.replace(/^\[쌍둥이\]\s*/, '[변형] ');
+  return `[변형] ${s}`;
 }
 
 Deno.serve(async (req: Request) => {
@@ -216,10 +218,10 @@ Deno.serve(async (req: Request) => {
   if (pdfBytes.length > MAX_PDF_BYTES) return jsonResp(413, { ok: false, code: 'PDF_TOO_LARGE', error: 'PDF 크기가 20MB를 초과합니다.' });
 
   const prompt = [
-    '대한민국 중·고등 내신/수능 출제위원 전문가로서 첨부 PDF에서 지문과 문항을 추출하고 각 문항당 유사·변형 쌍둥이 1개를 생성하세요.',
+    '대한민국 중·고등 내신/수능 출제위원 전문가로서 첨부 PDF에서 지문과 문항을 추출하고 각 문항당 유사·변형 문항 1개를 생성하세요.',
     `자료명: ${product.title || ''}, 학년: ${product.grade || ''}, 과목: ${product.subject || ''}, 단원: ${product.unit || ''}`,
-    '반드시 {"questions":[{"passage":"","unit":"","sub_unit":"","type":"객관식|서술형","level":"하|중|중상|상","stem":"","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":"","twin":{"passage":"","type":"객관식|서술형","level":"하|중|중상|상","stem":"[쌍둥이] ...","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":""}}]} JSON으로만 응답하세요.',
-    '모든 twin.stem은 "[쌍둥이] "로 시작하고, 객관식은 5지선다(①~⑤), 서술형 choices는 []로 두세요. 최대 30문항.',
+    '반드시 {"questions":[{"passage":"","unit":"","sub_unit":"","type":"객관식|서술형","level":"하|중|중상|상","stem":"","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":"","twin":{"passage":"","type":"객관식|서술형","level":"하|중|중상|상","stem":"[변형] ...","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":""}}]} JSON으로만 응답하세요.',
+    '모든 twin.stem은 "[변형] "로 시작하고, 객관식은 5지선다(①~⑤), 서술형 choices는 []로 두세요. 최대 30문항.',
   ].join('\n');
 
   const gResp = await fetch(
@@ -296,7 +298,7 @@ Deno.serve(async (req: Request) => {
     headers: { ...supaHeaders, 'Content-Type': 'application/json', Prefer: 'return=representation' },
     body: JSON.stringify(twinPayloads),
   });
-  if (!insTwin.ok) return jsonResp(500, { ok: false, code: 'DB_INSERT_TWIN_FAILED', error: '쌍둥이 문항 저장 실패' });
+  if (!insTwin.ok) return jsonResp(500, { ok: false, code: 'DB_INSERT_TWIN_FAILED', error: '변형 문항 저장 실패' });
   const insertedTwins = await insTwin.json();
 
   await fetch(`${supabaseUrl}/rest/v1/material_extractions?on_conflict=material_id`, {
@@ -312,6 +314,6 @@ Deno.serve(async (req: Request) => {
     twinCount: insertedTwins.length,
     totalCount: insertedOrigs.length + insertedTwins.length,
     model: geminiModel,
-    message: `문제은행 DB 저장 및 쌍둥이 생성 완료 (원본 ${insertedOrigs.length}문항 + 쌍둥이 ${insertedTwins.length}문항)`,
+    message: `문제은행 DB 저장 및 변형 생성 완료 (원본 ${insertedOrigs.length}문항 + 변형 ${insertedTwins.length}문항)`,
   });
 });

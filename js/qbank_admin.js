@@ -492,7 +492,7 @@ function renderAdminQBankTab() {
           ${twinsCount > 0 ? `
             <button type="button" onclick="qbaShowFamily('${_qbaEsc(rootId)}')"
                     class="flex-1 px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-[11px] font-bold transition text-center whitespace-nowrap">
-              🔗 쌍둥이 (${twinsCount})
+              🔗 변형 (${twinsCount})
             </button>` : ''}
           ${isUuid ? `
             <button type="button" onclick="qbaDeleteQuestion('${_qbaEsc(q.id)}')"
@@ -598,7 +598,7 @@ function renderAdminQBankTab() {
 
       ${qbAdminState.familyRootId ? `
         <div class="p-3 rounded-xl bg-violet-50 border border-violet-200 flex flex-wrap items-center justify-between gap-2 text-xs text-violet-900">
-          <span>🔗 <b>쌍둥이 세트 모아보기 중</b> (총 ${total}문항 · 원본 ID: <code class="font-mono">${_qbaEsc(qbAdminState.familyRootId)}</code>)</span>
+          <span>🔗 <b>변형 세트 모아보기 중</b> (총 ${total}문항 · 원본 ID: <code class="font-mono">${_qbaEsc(qbAdminState.familyRootId)}</code>)</span>
           <button type="button" onclick="qbaClearFamily()" class="px-3 py-1 rounded-lg bg-white border border-violet-200 text-violet-700 font-extrabold hover:bg-violet-100">전체 보기로 돌아가기</button>
         </div>` : ''}
 
@@ -891,7 +891,7 @@ function _qbaRenderImageBoxHtml() {
       ${qbAdminState.siblingTwinIds.length > 0 && (isNewFile || qbAdminState.removeImage) ? `
         <label class="flex items-center gap-2 p-2.5 rounded-xl bg-violet-50 border border-violet-200 text-xs font-bold text-violet-900 cursor-pointer">
           <input type="checkbox" ${qbAdminState.syncTwinsImage ? 'checked' : ''} onchange="qbAdminState.syncTwinsImage=this.checked" class="w-4 h-4 accent-violet-600">
-          <span>👯 같은 세트의 쌍둥이/원본 문항(${qbAdminState.siblingTwinIds.length}개)에도 이 그림 변경을 함께 적용</span>
+          <span>✨ 같은 세트의 변형/원본 문항(${qbAdminState.siblingTwinIds.length}개)에도 이 그림 변경을 함께 적용</span>
         </label>` : ''}
     </div>`;
 }
@@ -1928,7 +1928,7 @@ async function qbaSaveQuestion(goNext = false) {
           .update({ image_url: imageUrl })
           .in('id', validTwins);
         if (!twErr) syncedIds = validTwins;
-        else console.warn('쌍둥이 그림 일괄 적용 실패:', twErr.message);
+        else console.warn('변형 그림 일괄 적용 실패:', twErr.message);
       }
     }
 
@@ -1942,7 +1942,7 @@ async function qbaSaveQuestion(goNext = false) {
     qbAdminState.origSnapshot = _qbaMakeSnapshot(qbAdminState.draft);
     qbAdminState.dirty = false;
 
-    const twNote = syncedIds.length ? ` (쌍둥이 ${syncedIds.length}문항 그림 동시 반영)` : '';
+    const twNote = syncedIds.length ? ` (변형 ${syncedIds.length}문항 그림 동시 반영)` : '';
     _qbaToast(`저장되었습니다!${twNote}`, 'success');
 
     // 뒷배경 화면 즉시 갱신

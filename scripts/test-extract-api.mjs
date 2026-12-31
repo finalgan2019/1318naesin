@@ -253,7 +253,7 @@ async function main() {
     assert.equal(origs.length, 2);
     assert.equal(twins.length, 2);
     for (const tw of twins) {
-      assert.ok(tw.stem.startsWith('[쌍둥이] '), `쌍둥이 접두사 누락: ${tw.stem}`);
+      assert.ok(tw.stem.startsWith('[변형] '), `변형 접두사 누락: ${tw.stem}`);
       assert.equal(tw.twin_index, 1);
       assert.ok(origs.some(o => o.id === tw.parent_question_id), 'parent_question_id 연결 오류');
     }
@@ -318,7 +318,7 @@ async function main() {
     adminCtx.adminState.extractedByProduct = { p_done: { originalCount: 2, twinCount: 2 } };
 
     const htmlNew = adminCtx.renderAdminFileCell({ id: 'p_new', format: 'PDF' });
-    assert.ok(htmlNew.includes('DB+쌍둥이'), '미탑재 PDF 행에 DB+쌍둥이 버튼 필요');
+    assert.ok(htmlNew.includes('DB+변형'), '미탑재 PDF 행에 DB+변형 버튼 필요');
     const htmlDone = adminCtx.renderAdminFileCell({ id: 'p_done', format: 'PDF' });
     assert.ok(htmlDone.includes('탑재 완료'), '탑재된 PDF 행에 탑재 완료 버튼 필요');
     assert.ok(!htmlDone.includes('disabled'), '탑재 완료 버튼은 재클릭 안내를 위해 disabled이면 안 됨');
@@ -353,7 +353,7 @@ async function main() {
     assert.equal(normTwin.source_type, '쌍둥이변형');
     assert.equal(normTwin.twin_index, 1);
     assert.equal(normTwin.parent_question_id, normOrig.id);
-    assert.ok(normTwin.stem.startsWith('[쌍둥이] '));
+    assert.ok(normTwin.stem.startsWith('[변형] '));
     assert.equal(normTwin.choices.length, 5);
 
     console.log('[ALL TESTS PASS] extract-questions 서버 API(401/403/200/409/GET) + admin.js UI/중복방지 + qbank.js 호환 검증 완료');

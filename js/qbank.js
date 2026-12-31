@@ -389,21 +389,21 @@ const QB_BUILTIN_BANK = {
       avoidTip: '② 재회에 대한 확신이나 ⑤ 달관적 태도는 이 시의 격정적 비탄과 정반대입니다. 감탄사/반복이 보이면 먼저 영탄적 어조를 확인하세요.' },
     { id: 'kr_01_t1', subject: '국어', grade: '고1', unit: '1. 문학의 이해와 감상', level: '중', type: '객관식', source_type: '쌍둥이변형', parent_question_id: 'kr_01', twin_index: 1,
       passage: '산산이 부서진 이름이여!\n허공중에 헤어진 이름이여!\n불러도 주인 없는 이름이여!\n부르다가 내가 죽을 이름이여!',
-      stem: '[쌍둥이 1] 위 시에 쓰인 반복의 효과로 가장 적절한 것은?',
+      stem: '[변형 1] 위 시에 쓰인 반복의 효과로 가장 적절한 것은?',
       choices: ['① 화자의 격앙된 슬픔과 간절한 그리움을 고조시킨다.', '② 시적 대상에 대한 원망을 희극적으로 완화한다.', '③ 사건의 시간적 진행 과정을 객관적으로 설명한다.', '④ 자연물의 속성을 통해 현실 도피 의식을 나타낸다.', '⑤ 반어적 상황을 제시하여 독자의 웃음을 유발한다.'],
       answer: '①',
       explanation: '‘이름이여’의 반복은 대상 부재에 대한 화자의 격앙된 슬픔과 간절한 정서를 심화합니다.',
       avoidTip: '시에서의 반복은 주로 운율 형성과 정서 강조 효과를 낳습니다. 희극적·객관적 설명과는 거리가 멉니다.' },
     { id: 'kr_01_t2', subject: '국어', grade: '고1', unit: '1. 문학의 이해와 감상', level: '중', type: '객관식', source_type: '쌍둥이변형', parent_question_id: 'kr_01', twin_index: 2,
       passage: '산산이 부서진 이름이여!\n허공중에 헤어진 이름이여!\n불러도 주인 없는 이름이여!\n부르다가 내가 죽을 이름이여!',
-      stem: '[쌍둥이 2] 위 시의 화자가 처한 상황과 태도로 옳은 것은?',
+      stem: '[변형 2] 위 시의 화자가 처한 상황과 태도로 옳은 것은?',
       choices: ['① 사랑하는 대상의 부재를 절실하게 탄식하고 있다.', '② 과거를 잊고 새로운 출발을 담담하게 다짐한다.', '③ 타인과의 화해를 기대하며 차분히 기다린다.', '④ 자연 속 은거 생활의 평온함을 예찬한다.', '⑤ 현실의 부조리를 풍자하며 비판을 가한다.'],
       answer: '①',
       explanation: '임의 이름이 산산이 부서지고 주인 없다고 표현한 것에서 대상의 상실과 절실한 탄식이 드러납니다.',
       avoidTip: '‘담담한 다짐’, ‘평온함 예찬’처럼 차분한 태도를 고르는 오답 함정에 주의하세요.' },
     { id: 'kr_01_t3', subject: '국어', grade: '고1', unit: '1. 문학의 이해와 감상', level: '중상', type: '객관식', source_type: '쌍둥이변형', parent_question_id: 'kr_01', twin_index: 3,
       passage: '산산이 부서진 이름이여!\n허공중에 헤어진 이름이여!\n불러도 주인 없는 이름이여!\n부르다가 내가 죽을 이름이여!',
-      stem: '[쌍둥이 3] 위 시의 어조와 가장 유사한 표현 방식은?',
+      stem: '[변형 3] 위 시의 어조와 가장 유사한 표현 방식은?',
       choices: ['① 가노라 삼각산아 다시 보자 한강수야!', '② 내일은 맑은 날씨가 이어질 전망이다.', '③ 이 도표는 연도별 인구 변화를 보여 준다.', '④ 학생은 교칙을 성실히 준수해야 한다.', '⑤ 실험 결과 온도가 5℃ 상승하였다.'],
       answer: '①',
       explanation: '①번 역시 호격 조사(~아, ~야)와 영탄적 어조를 통해 화자의 절절한 감정을 직접 드러냅니다.',
@@ -415,19 +415,19 @@ const QB_BUILTIN_BANK = {
       explanation: '‘국물[궁물]’은 파열음 ㄱ이 뒤의 비음 ㅁ을 만나 비음 ㅇ으로 바뀌는 비음화(교체)입니다. ‘밥물[밤물]’ 역시 ㅂ→ㅁ으로 비음화됩니다.',
       avoidTip: '① 신라·② 칼날은 유음화, ④ 같이는 구개음화, ⑤ 좋소는 거센소리되기(또는 탈락·된소리되기)입니다. 모두 같은 ‘교체’라도 세부 명칭을 구별해야 합니다.' },
     { id: 'kr_02_t1', subject: '국어', grade: '고1', unit: '3. 문법과 국어 규범', level: '중', type: '객관식', source_type: '쌍둥이변형', parent_question_id: 'kr_02', twin_index: 1,
-      stem: '[쌍둥이 1] 다음 중 ‘먹는[멍는]’과 같은 음운 변동이 일어나는 예는?',
+      stem: '[변형 1] 다음 중 ‘먹는[멍는]’과 같은 음운 변동이 일어나는 예는?',
       choices: ['① 닫는[단는]', '② 설날[설랄]', '③ 해돋이[해도지]', '④ 입학[이팍]', '⑤ 놓아[노아]'],
       answer: '①',
       explanation: '‘먹는[멍는]’과 ‘닫는[단는]’은 모두 앞의 파열음이 뒤의 비음 ㄴ을 만나 비음으로 바뀌는 비음화(교체)입니다.',
       avoidTip: '설날(유음화), 해돋이(구개음화), 입학(축약), 놓아(ㅎ 탈락)와 혼동하지 않도록 조음 방법을 함께 확인하세요.' },
     { id: 'kr_02_t2', subject: '국어', grade: '고1', unit: '3. 문법과 국어 규범', level: '중상', type: '객관식', source_type: '쌍둥이변형', parent_question_id: 'kr_02', twin_index: 2,
-      stem: '[쌍둥이 2] ‘작년[장년]’과 음운 변동의 결과 음운 개수 변화가 같은 것은?',
+      stem: '[변형 2] ‘작년[장년]’과 음운 변동의 결과 음운 개수 변화가 같은 것은?',
       choices: ['① 옳지[올치]', '② 좋다[조타]', '③ 난로[날로]', '④ 솜이불[솜니불]', '⑤ 값어치[가버치]'],
       answer: '③',
       explanation: '‘작년[장년]’(비음화)과 ‘난로[날로]’(유음화)는 모두 교체이므로 음운 개수 변화가 0입니다.',
       avoidTip: '축약(옳지, 좋다)과 탈락(값어치)은 −1, 첨가(솜이불)는 +1입니다. 변동 전후 개수를 직접 세어 보세요.' },
     { id: 'kr_02_t3', subject: '국어', grade: '고1', unit: '3. 문법과 국어 규범', level: '상', type: '객관식', source_type: '쌍둥이변형', parent_question_id: 'kr_02', twin_index: 3,
-      stem: '[쌍둥이 3] 비음화가 적용되는 표준 발음의 짝으로 옳지 않은 것은?',
+      stem: '[변형 3] 비음화가 적용되는 표준 발음의 짝으로 옳지 않은 것은?',
       choices: ['① 국밥 → [궁밥]', '② 깎는 → [깡는]', '③ 독립 → [동닙]', '④ 백로 → [뱅노]', '⑤ 앞마당 → [암마당]'],
       answer: '①',
       explanation: '‘국밥’은 비음 환경이 아니므로 된소리되기만 적용되어 [국빱]으로 발음됩니다.',
@@ -703,7 +703,7 @@ function _qbNormalizeRow(row, idx = 0) {
     level: QB_LEVELS.includes(row.level) ? row.level : '중',
     type: row.type || '객관식',
     passage: row.passage || '',
-    stem: row.stem || '',
+    stem: String(row.stem || '').replace(/^\[쌍둥이(\s*\d+)?\]\s*/g, (_, n) => `[변형${n || ''}] `),
     choices: Array.isArray(choices) ? choices : [],
     answer: row.answer || '',
     explanation: row.explanation || '교과 핵심 원리를 적용하여 풀이합니다.',
@@ -1113,7 +1113,7 @@ function _qbGetTwinsFor(targetQ, all) {
 
 function _qbSourceBadge(q) {
   if (q && (q.source_type === '쌍둥이변형' || q.twin_index > 0)) {
-    return `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-violet-100 text-violet-700 border border-violet-200">쌍둥이 ${q.twin_index ? `#${q.twin_index}` : '변형'}</span>`;
+    return `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-violet-100 text-violet-700 border border-violet-200">변형${q.twin_index ? ` #${q.twin_index}` : ''}</span>`;
   }
   if (q && q.source_type === '핵심변형') {
     return `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-600 text-white">핵심변형</span>`;
@@ -1863,9 +1863,9 @@ function _qbRenderListView() {
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#e8f9fd] text-[#0095C2] text-[11px] font-extrabold mb-2">학교 기출 + 쌍둥이(3문항) &amp; 핵심 개념 강의모드</span>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#e8f9fd] text-[#0095C2] text-[11px] font-extrabold mb-2">학교 기출 + 변형(3문항) &amp; 핵심 개념 강의모드</span>
           <h1 class="text-2xl sm:text-3xl font-black text-[#1A365D] tracking-tight">내 평가지 보관함</h1>
-          <p class="text-xs sm:text-sm text-slate-500 mt-1">기출·쌍둥이 문제를 조합해 새 평가지를 만들고, <b>강의모드</b>에서 빨간 <b>핵심 개념</b> 버튼으로 바로 인포그래픽 수업을 하세요.</p>
+          <p class="text-xs sm:text-sm text-slate-500 mt-1">기출·변형 문제를 조합해 새 평가지를 만들고, <b>강의모드</b>에서 빨간 <b>핵심 개념</b> 버튼으로 바로 인포그래픽 수업을 하세요.</p>
         </div>
         <div class="flex items-center gap-3 shrink-0">
           <span class="text-xs font-bold text-slate-500">총 <span class="text-[#1A365D] font-black">${filtered.length}</span>개 평가지</span>
@@ -2085,12 +2085,12 @@ function _qbRenderStep1() {
             </div>
 
             <div>
-              <label class="block text-xs font-black text-[#1A365D] mb-2">문항 출처 필터 (기출 · 쌍둥이)</label>
+              <label class="block text-xs font-black text-[#1A365D] mb-2">문항 출처 필터 (기출 · 변형)</label>
               <div class="grid grid-cols-3 gap-1.5">
                 ${[
-                  { id: '전체', label: '전체 (기출+쌍둥이)' },
+                  { id: '전체', label: '전체 (기출+변형)' },
                   { id: '학교기출', label: '학교 기출만' },
-                  { id: '쌍둥이변형', label: '쌍둥이만' }
+                  { id: '쌍둥이변형', label: '변형만' }
                 ].map(o => `
                   <button onclick="qbState.sourceTypeFilter='${o.id}';renderQuestionBank()" class="py-2 px-1 rounded-xl text-[11px] font-extrabold border transition ${
                     qbState.sourceTypeFilter === o.id ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
@@ -2099,18 +2099,23 @@ function _qbRenderStep1() {
             </div>
 
             <div>
-              <label class="block text-xs font-black text-[#1A365D] mb-2">쌍둥이 자동 묶음 출제</label>
+              <label class="block text-xs font-black text-[#1A365D] mb-2">변형 자동 묶음 출제</label>
               <div class="grid grid-cols-4 gap-1.5">
                 ${[
                   { v: 0, label: '개별' },
-                  { v: 1, label: '+쌍둥이1' },
-                  { v: 2, label: '+쌍둥이2' },
-                  { v: 3, label: '+쌍둥이3' }
+                  { v: 1, label: '+변형1' },
+                  { v: 2, label: '+변형2' },
+                  { v: 3, label: '+변형3' }
                 ].map(o => `
                   <button onclick="qbState.twinBundle=${o.v};renderQuestionBank()" class="py-2 rounded-xl text-[11px] font-extrabold border transition ${
                     qbState.twinBundle === o.v ? 'bg-[#0D9488] text-white border-[#0D9488]' : 'bg-white text-slate-600 border-slate-200 hover:border-teal-300'
                   }">${o.label}</button>`).join('')}
               </div>
+              <p class="mt-1.5 text-[11px] text-slate-500 leading-snug bg-teal-50/70 border border-teal-100 rounded-lg px-2.5 py-1.5">
+                ${qbState.twinBundle === 0
+                  ? '기출·변형 문항을 묶지 않고 조건에 맞는 문항을 개별로 선택해 출제합니다.'
+                  : `기출 1문항마다 같은 유형의 유사 변형 문항 <b>${qbState.twinBundle}개</b>를 자동으로 짝지어 함께 출제합니다.`}
+              </p>
             </div>
 
             <div>
@@ -2125,8 +2130,8 @@ function _qbRenderStep1() {
 
           <div class="pt-4 border-t border-slate-100 space-y-3">
             <div class="flex items-center justify-between text-xs px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200">
-              <span class="font-bold text-slate-600">${usingBuiltin ? '체험 기출·쌍둥이 연결됨' : '문제은행 DB 매칭'}</span>
-              <span class="font-black text-[#0D9488]">기출 ${pool.filter(q => !(q.source_type === '쌍둥이변형' || q.twin_index > 0)).length} · 쌍둥이 ${pool.filter(q => (q.source_type === '쌍둥이변형' || q.twin_index > 0)).length}</span>
+              <span class="font-bold text-slate-600">${usingBuiltin ? '체험 기출·변형 연결됨' : '문제은행 DB 매칭'}</span>
+              <span class="font-black text-[#0D9488]">기출 ${pool.filter(q => !(q.source_type === '쌍둥이변형' || q.twin_index > 0)).length} · 변형 ${pool.filter(q => (q.source_type === '쌍둥이변형' || q.twin_index > 0)).length}</span>
             </div>
             <button onclick="qbGoToStep2()" class="w-full py-3.5 rounded-2xl bg-[#1A365D] hover:bg-[#13294b] text-white text-sm font-black shadow-md transition">
               2단계: 문항 구성·교체 →
@@ -2244,7 +2249,7 @@ function _qbRenderStep2() {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-1">
                 ${[
-                  { id: 'twins', label: '👯 쌍둥이 3문항' },
+                  { id: 'twins', label: '✨ 변형 3문항' },
                   { id: 'same', label: '같은 단원' },
                   { id: 'all', label: '과목 전체' },
                   { id: 'hard', label: '서술형·고난도' }

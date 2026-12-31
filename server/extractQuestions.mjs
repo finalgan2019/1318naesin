@@ -5,7 +5,7 @@
  * - 중복 생성 방지: 이미 저장된 materialId는 HTTP 409 및 고정 안내 문구 반환
  */
 
-export const DUPLICATE_MESSAGE = '이미 문제은행 DB와 쌍둥이 문항이 생성된 자료입니다.';
+export const DUPLICATE_MESSAGE = '이미 문제은행 DB와 변형 문항이 생성된 자료입니다.';
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const MAX_PDF_BYTES = 20 * 1024 * 1024; // 20MB (Gemini inline_data 안전 한도)
 
@@ -154,9 +154,10 @@ export function normalizeChoices(rawChoices, type) {
 
 export function ensureTwinPrefix(stem) {
   const s = String(stem || '').trim();
-  if (!s) return '[쌍둥이] 변형 문항';
-  if (s.startsWith('[쌍둥이]')) return s;
-  return `[쌍둥이] ${s}`;
+  if (!s) return '[변형] 변형 문항';
+  if (s.startsWith('[변형]')) return s;
+  if (s.startsWith('[쌍둥이]')) return s.replace(/^\[쌍둥이\]\s*/, '[변형] ');
+  return `[변형] ${s}`;
 }
 
 export async function verifyAdminToken(authHeader, env = process.env) {
@@ -319,7 +320,7 @@ export async function getExtractedMaterialStatus(env = process.env) {
 function buildGeminiPrompt(product) {
   return [
     '당신은 대한민국 중·고등학교 내신 및 수능 출제위원급 문항 구조화 전문가입니다.',
-    `첨부된 PDF 자료(제목: ${product.title || ''}, 학년: ${product.grade || ''}, 과목: ${product.subject || ''}, 단원: ${product.unit || ''})에서 지문과 문항을 정밀하게 추출하고, 각 문항마다 동일한 개념·난이도의 유사·변형 쌍둥이 문항을 정확히 1개씩 생성하세요.`,
+    `첨부된 PDF 자료(제목: ${product.title || ''}, 학년: ${product.grade || ''}, 과목: ${product.subject || ''}, 단원: ${product.unit || ''})에서 지문과 문항을 정밀하게 추출하고, 각 문항마다 동일한 개념·난이도의 유사·변형 문항을 정확히 1개씩 생성하세요.`,
     '',
     '반드시 아래 JSON 스키마로만 응답하세요 (마크다운 코드블록 금지):',
     '{',
@@ -340,7 +341,7 @@ function buildGeminiPrompt(product) {
     '        "passage": "변형 지문 또는 동일 지문 (필요 시 빈 문자열)",',
     '        "type": "객관식 또는 서술형",',
     '        "level": "하 | 중 | 중상 | 상",',
-    '        "stem": "[쌍둥이] 유사·변형 문항 발문",',
+    '        "stem": "[변형] 유사·변형 문항 발문",',
     '        "choices": ["① 변형선지1", "② 변형선지2", "③ 변형선지3", "④ 변형선지4", "⑤ 변형선지5"],',
     '        "answer": "객관식은 ①~⑤ 중 하나, 서술형은 모범답안",',
     '        "explanation": "변형 문항 상세 해설",',
@@ -352,9 +353,9 @@ function buildGeminiPrompt(product) {
     '}',
     '',
     '필수 규칙:',
-    '1. 모든 객관식 문항과 쌍둥이 객관식 문항은 반드시 5지선다(①~⑤)로 구성하세요.',
+    '1. 모든 객관식 문항과 변형 객관식 문항은 반드시 5지선다(①~⑤)로 구성하세요.',
     '2. 서술형 문항의 choices는 빈 배열 []로 두세요.',
-    '3. 모든 twin.stem 은 반드시 "[쌍둥이] " 로 시작해야 합니다.',
+    '3. 모든 twin.stem 은 반드시 "[변형] " 로 시작해야 합니다.',
     '4. 자료에 수록된 문항이 많으면 핵심 문항 최대 30개까지 품질을 유지해 추출하세요.'
   ].join('\n');
 }
@@ -422,7 +423,7 @@ export async function extractQuestionsForMaterial(materialId, env = process.env)
   const isPdf = String(fileRow.file_path).toLowerCase().endsWith('.pdf') ||
     String(fileRow.file_name || '').toLowerCase().endsWith('.pdf');
   if (!isPdf) {
-    throw new ApiError(400, 'PDF 파일 자료만 문제은행 추출 및 쌍둥이 생성을 지원합니다.', 'NOT_PDF');
+    throw new ApiError(400, 'PDF 파일 자료만 문제은행 추출 및 변형 생성을 지원합니다.', 'NOT_PDF');
   }
 
   // 3) Supabase Storage 에서 PDF 다운로드
@@ -582,7 +583,7 @@ export async function extractQuestionsForMaterial(materialId, env = process.env)
   });
   if (!insTwinResp.ok) {
     const errTxt = await insTwinResp.text();
-    throw new ApiError(500, `쌍둥이 문항 DB 저장 실패 (HTTP ${insTwinResp.status}): ${errTxt.slice(0, 240)}`, 'DB_INSERT_TWIN_FAILED');
+    throw new ApiError(500, `변형 문항 DB 저장 실패 (HTTP ${insTwinResp.status}): ${errTxt.slice(0, 240)}`, 'DB_INSERT_TWIN_FAILED');
   }
   const insertedTwins = await insTwinResp.json();
 
@@ -612,6 +613,6 @@ export async function extractQuestionsForMaterial(materialId, env = process.env)
     twinCount: insertedTwins.length,
     totalCount: insertedOrigs.length + insertedTwins.length,
     model: geminiModel,
-    message: `문제은행 DB 저장 및 쌍둥이 생성 완료 (원본 ${insertedOrigs.length}문항 + 쌍둥이 ${insertedTwins.length}문항)`
+    message: `문제은행 DB 저장 및 변형 생성 완료 (원본 ${insertedOrigs.length}문항 + 변형 ${insertedTwins.length}문항)`
   };
 }

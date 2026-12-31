@@ -178,7 +178,7 @@ function adminIsPdfFile(fileInfo) {
   return name.endsWith('.pdf') || path.endsWith('.pdf');
 }
 
-const ADMIN_DUPLICATE_EXTRACT_MSG = '이미 문제은행 DB와 쌍둥이 문항이 생성된 자료입니다.';
+const ADMIN_DUPLICATE_EXTRACT_MSG = '이미 문제은행 DB와 변형 문항이 생성된 자료입니다.';
 
 function adminGetExtractApiUrl() {
   const cfg = (typeof window !== 'undefined' && window.APP_CONFIG) ? window.APP_CONFIG : {};
@@ -213,7 +213,7 @@ function renderAdminExtractButton(p, fileInfo) {
   if (adminState.extractedByProduct && adminState.extractedByProduct[pid]) {
     return `<button type="button" onclick="adminExtractQuestions('${esc(pid)}')" class="px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition whitespace-nowrap" title="${esc(ADMIN_DUPLICATE_EXTRACT_MSG)}">탑재 완료</button>`;
   }
-  return `<button type="button" onclick="adminExtractQuestions('${esc(pid)}')" class="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition whitespace-nowrap" title="PDF에서 지문·문항 추출 및 쌍둥이 문항 자동 생성">DB+쌍둥이</button>`;
+  return `<button type="button" onclick="adminExtractQuestions('${esc(pid)}')" class="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition whitespace-nowrap" title="PDF에서 지문·문항 추출 및 변형 문항 자동 생성">DB+변형</button>`;
 }
 
 function renderAdminFileCell(p) {
@@ -458,7 +458,7 @@ async function adminExtractQuestions(productId) {
     }
 
     adminShowExtractMsg(
-      data.message || `문제은행 DB 저장 및 쌍둥이 생성 완료 (원본 ${origCnt}문항 + 쌍둥이 ${twinCnt}문항)`,
+      data.message || `문제은행 DB 저장 및 변형 생성 완료 (원본 ${origCnt}문항 + 변형 ${twinCnt}문항)`,
       'success'
     );
   } catch (err) {
