@@ -2112,6 +2112,44 @@ function setDetailPreviewMode(mode) {
   renderApp();
 }
 
+function bindSafeIframeAnchors(ifr, isPreview = true) {
+  try {
+    const doc = ifr && ifr.contentWindow && ifr.contentWindow.document;
+    if (!doc || doc.__naesinAnchorGuarded) return;
+    doc.__naesinAnchorGuarded = true;
+    doc.addEventListener('click', (ev) => {
+      const targetEl = ev.target;
+      const a = targetEl && targetEl.closest ? targetEl.closest('a[href]') : null;
+      if (!a) return;
+      const href = String(a.getAttribute('href') || '').trim();
+      if (!href || href.toLowerCase().startsWith('javascript:')) return;
+      if (href.startsWith('#')) {
+        ev.preventDefault();
+        let id = '';
+        try {
+          id = decodeURIComponent(href.slice(1));
+        } catch (e) {
+          id = href.slice(1);
+        }
+        const sec = id ? doc.getElementById(id) : null;
+        if (sec && typeof sec.scrollIntoView === 'function') {
+          sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else if (isPreview && typeof showToast === 'function') {
+          showToast('해당 내용은 무료 미리보기(약 2쪽) 이후 구간입니다. 구매 후 전체 열람이 가능합니다.', 'info');
+        }
+        return;
+      }
+      // 외부/상대 링크가 iframe 내부에서 홈페이지로 이동하는 현상 방지
+      ev.preventDefault();
+      if (isPreview && typeof showToast === 'function') {
+        showToast('미리보기 화면에서는 문서 내 이동만 지원됩니다.', 'info');
+      }
+    }, true);
+  } catch (e) {
+    // cross-origin 등 예외 무시
+  }
+}
+
 function loadWebPreviewIframe() {
   const ifr = document.getElementById('webPreviewIframe');
   if (!ifr) return;
@@ -2130,6 +2168,7 @@ function loadWebPreviewIframe() {
       const cur = document.getElementById('webPreviewIframe');
       if (!cur || cur.getAttribute('data-preview-url') !== url) return;
       cur.onload = () => {
+        bindSafeIframeAnchors(cur, true);
         try {
           const doc = cur.contentWindow && cur.contentWindow.document;
           const h = doc ? Math.max(doc.body.scrollHeight || 0, doc.documentElement.scrollHeight || 0) : 720;

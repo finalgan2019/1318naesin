@@ -141,7 +141,12 @@ async function loadUnlockedProductViewer(productId) {
           const fullHtml = await res.text();
           host.innerHTML = `<iframe id="unlockedHtmlIframe" sandbox="allow-scripts allow-same-origin" class="w-full bg-white border-0" style="height:820px;"></iframe>`;
           const ifr = document.getElementById('unlockedHtmlIframe');
-          if (ifr) ifr.srcdoc = fullHtml;
+          if (ifr) {
+            ifr.onload = () => {
+              if (typeof bindSafeIframeAnchors === 'function') bindSafeIframeAnchors(ifr, false);
+            };
+            ifr.srcdoc = fullHtml;
+          }
           if (btn) {
             btn.textContent = '전체 열람 중';
             btn.disabled = true;
