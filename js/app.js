@@ -947,8 +947,8 @@ function renderTopProductCard(item, rank) {
       </div>
 
       <!-- Thumbnail image wrapper -->
-      <div class="relative h-44 overflow-hidden bg-[#F4F6F8] cursor-pointer" onclick="navigateTo('product-detail', '${item.id}')">
-        <img src="${item.thumbnail}" alt="${item.title}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
+      <div class="relative h-56 overflow-hidden bg-[#F8FAFC] p-2 flex items-center justify-center cursor-pointer" onclick="navigateTo('product-detail', '${item.id}')">
+        <img src="${item.thumbnail}" alt="${item.title}" class="max-h-full max-w-full w-auto h-auto object-contain rounded shadow-xs group-hover:scale-105 transition duration-500">
       </div>
 
       <!-- Body -->
@@ -1394,8 +1394,8 @@ function renderMarketProductCard(item) {
     <div data-bulk-card="${item.id}" class="bg-white rounded-2xl border ${isChecked ? 'ring-2 ring-[#00B0E1] border-[#00B0E1]' : 'border-slate-200'} overflow-hidden hover:shadow-xl transition-all duration-300 hover:-translate-y-1 flex flex-col group">
       
       <!-- Thumbnail wrapper -->
-      <div class="relative h-44 overflow-hidden bg-slate-100 cursor-pointer" onclick="navigateTo('product-detail', '${item.id}')">
-        <img src="${item.thumbnail}" alt="${item.title}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
+      <div class="relative h-56 overflow-hidden bg-slate-50 p-2 flex items-center justify-center cursor-pointer" onclick="navigateTo('product-detail', '${item.id}')">
+        <img src="${item.thumbnail}" alt="${item.title}" class="max-h-full max-w-full w-auto h-auto object-contain rounded shadow-xs group-hover:scale-105 transition duration-500">
         
         <!-- Checkbox (Left of PDF) + Format Badge -->
         <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
