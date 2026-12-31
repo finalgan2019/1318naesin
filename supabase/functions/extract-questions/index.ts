@@ -220,8 +220,9 @@ Deno.serve(async (req: Request) => {
   const prompt = [
     '대한민국 중·고등 내신/수능 출제위원 전문가로서 첨부 PDF에서 지문과 문항을 추출하고 각 문항당 유사·변형 문항 1개를 생성하세요.',
     `자료명: ${product.title || ''}, 학년: ${product.grade || ''}, 과목: ${product.subject || ''}, 단원: ${product.unit || ''}`,
-    '반드시 {"questions":[{"passage":"","unit":"","sub_unit":"","type":"객관식|서술형","level":"하|중|중상|상","stem":"","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":"","twin":{"passage":"","type":"객관식|서술형","level":"하|중|중상|상","stem":"[변형] ...","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":""}}]} JSON으로만 응답하세요.',
+    '반드시 {"questions":[{"passage":"","unit":"","sub_unit":"","work_title":"국어 문학 작품명(작가), 비문학/문법/타과목은 빈 문자열","type":"객관식|서술형","level":"하|중|중상|상","stem":"","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":"","twin":{"passage":"","type":"객관식|서술형","level":"하|중|중상|상","stem":"[변형] ...","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":""}}]} JSON으로만 응답하세요.',
     '모든 twin.stem은 "[변형] "로 시작하고, 객관식은 5지선다(①~⑤), 서술형 choices는 []로 두세요. 최대 30문항.',
+    '국어 문학 문항은 단원명(unit)·영역(sub_unit)과 함께 작품명(work_title)을 모두 추출하세요.',
   ].join('\n');
 
   const gResp = await fetch(
@@ -249,6 +250,36 @@ Deno.serve(async (req: Request) => {
   const semester = product.semester ? String(product.semester).trim() : null;
   const schoolName = String(product.school || product.title || '').slice(0, 120);
 
+  const normalizeWorkTitle = (raw: unknown) => {
+    const s = String(raw || '').trim().replace(/^[〈<《「『[\s]+/, '').replace(/[〉>》」』\]\s]+$/, '').trim();
+    if (!s || /^(?:없음|해당\s*없음|미지정|none|null|-)$/i.test(s)) return '';
+    return s.slice(0, 60);
+  };
+  const insertWithFallback = async (rows: Record<string, unknown>[]) => {
+    const send = (b: Record<string, unknown>[]) => fetch(`${supabaseUrl}/rest/v1/questions`, {
+      method: 'POST',
+      headers: { ...supaHeaders, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify(b),
+    });
+    let r = await send(rows);
+    if (!r.ok) {
+      const et = await r.text();
+      if ((r.status === 400 || r.status === 404) && et.includes('work_title')) {
+        const stripped = rows.map((row) => {
+          const { work_title, ...rest } = row;
+          if (work_title) {
+            const pt = String(rest.concept_tag || '').trim();
+            const px = `[작품:${work_title}]`;
+            rest.concept_tag = (pt && !pt.includes(px) ? `${px} ${pt}` : px).slice(0, 60);
+          }
+          return rest;
+        });
+        r = await send(stripped);
+      }
+    }
+    return r;
+  };
+
   const origPayloads: Record<string, unknown>[] = [];
   const twinDrafts: Record<string, unknown>[] = [];
   for (const item of items) {
@@ -257,9 +288,10 @@ Deno.serve(async (req: Request) => {
     const type = String(item?.type || '').includes('서술') ? '서술형' : '객관식';
     const unit = String(item?.unit || product.unit || '기타').trim();
     const subUnit = String(item?.sub_unit || '').trim() || null;
+    const workTitle = normalizeWorkTitle(item?.work_title || '') || null;
     const passage = String(item?.passage || '').trim();
     origPayloads.push({
-      subject, grade, course, publisher, unit, sub_unit: subUnit, passage,
+      subject, grade, course, publisher, unit, sub_unit: subUnit, work_title: workTitle, passage,
       level: normalizeLevel(item?.level), type, stem,
       choices: normalizeChoices(item?.choices, type),
       answer: String(item?.answer || '').trim(),
@@ -272,6 +304,7 @@ Deno.serve(async (req: Request) => {
     const tType = String(t?.type || type).includes('서술') ? '서술형' : '객관식';
     twinDrafts.push({
       subject, grade, course, publisher, unit, sub_unit: subUnit,
+      work_title: normalizeWorkTitle(t?.work_title || workTitle) || null,
       passage: String(t?.passage ?? passage).trim(),
       level: normalizeLevel(t?.level || item?.level), type: tType,
       stem: ensureTwinPrefix(t?.stem || `${stem} (변형)`),
@@ -284,20 +317,12 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const insOrig = await fetch(`${supabaseUrl}/rest/v1/questions`, {
-    method: 'POST',
-    headers: { ...supaHeaders, 'Content-Type': 'application/json', Prefer: 'return=representation' },
-    body: JSON.stringify(origPayloads),
-  });
+  const insOrig = await insertWithFallback(origPayloads);
   if (!insOrig.ok) return jsonResp(500, { ok: false, code: 'DB_INSERT_ORIG_FAILED', error: '원본 문항 저장 실패' });
   const insertedOrigs = await insOrig.json();
 
   const twinPayloads = twinDrafts.map((td, idx) => ({ ...td, parent_question_id: insertedOrigs[idx]?.id || null }));
-  const insTwin = await fetch(`${supabaseUrl}/rest/v1/questions`, {
-    method: 'POST',
-    headers: { ...supaHeaders, 'Content-Type': 'application/json', Prefer: 'return=representation' },
-    body: JSON.stringify(twinPayloads),
-  });
+  const insTwin = await insertWithFallback(twinPayloads);
   if (!insTwin.ok) return jsonResp(500, { ok: false, code: 'DB_INSERT_TWIN_FAILED', error: '변형 문항 저장 실패' });
   const insertedTwins = await insTwin.json();
 

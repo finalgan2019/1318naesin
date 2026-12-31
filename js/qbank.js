@@ -578,7 +578,8 @@ const qbState = {
   subject: '과학',
   grade: '고1',
   course: '통합과학1',
-  treeMode: 'content', // 'unit' | 'content'
+  treeMode: 'content', // 'unit' | 'content' | 'work'
+  workSearch: '',
   publisher: '전체',
   selectedSubs: [], // ['자연의 시간과 공간 규모', ...]
   expandedMajors: {},
@@ -678,12 +679,53 @@ function _qbMakeAvoidTip(row) {
   return '핵심 개념의 정의와 자료의 조건(단위·범위)을 혼동하지 않도록 다시 점검하세요.';
 }
 
+const QB_NON_WORK_RE = /^(?:보기|조건|자료|가|나|다|라|마|바|사|아|자|차|카|타|파|하|[A-Za-z]|예시|참고|안내|표|그림|그래프|질문|핵심|요약|활동|문제|답|정답|해설|변형|쌍둥이|주석|어휘|참고자료|유의|주의|팁|기억|확인|연습|평가|선지|문항|단락|문단|윗글|아랫글|작품|\d+[\d\-.,\s]*)$/;
+const QB_WORK_UNSPECIFIED = '비문학·문법·작품 미지정';
+
+function _qbCleanWorkCandidate(raw) {
+  let s = String(raw || '').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^[〈<《「『[\s]+/, '').replace(/[〉>》」』\]\s]+$/, '').trim();
+  if (!s || s.length < 2 || s.length > 26) return '';
+  if (QB_NON_WORK_RE.test(s)) return '';
+  if (/^\d+(?:\s*(?:번|쪽|페이지|문항|단계|년|월|일|행|연))?$/.test(s)) return '';
+  if (/(?:법칙|원리|효과|현상|표현법|갈래|유형|단원|평가|시험|모의고사)$/.test(s)) return '';
+  return s;
+}
+
+function _qbInferKoreanWorkTitle(row) {
+  const explicit = _qbCleanWorkCandidate(row && row.work_title);
+  if (explicit) return explicit;
+  const rawTag = String((row && row.concept_tag) || '');
+  const mTag = rawTag.match(/\[작품:([^\]]{1,40})\]/);
+  if (mTag) {
+    const cleaned = _qbCleanWorkCandidate(mTag[1]);
+    if (cleaned) return cleaned;
+  }
+  const subj = String((row && row.subject) || qbState.subject || '');
+  if (!subj.includes('국어')) return '';
+  const sources = [row && row.passage, row && row.stem, row && row.unit];
+  for (const src of sources) {
+    const txt = String(src || '');
+    if (!txt) continue;
+    const re = /[〈<《「『]([^〉>》」』]{2,22})[〉>》」』]/g;
+    let m;
+    while ((m = re.exec(txt)) !== null) {
+      const cand = _qbCleanWorkCandidate(m[1]);
+      if (cand) return cand;
+    }
+  }
+  return '';
+}
+
 function _qbNormalizeRow(row, idx = 0) {
   let choices = [];
   if (Array.isArray(row.choices)) choices = row.choices;
   else if (typeof row.choices === 'string') {
     try { choices = JSON.parse(row.choices); } catch (_) { choices = []; }
   }
+  const rawConceptTag = String(row.concept_tag || '');
+  const inferredWork = _qbInferKoreanWorkTitle(row);
+  const cleanConceptTag = rawConceptTag.replace(/\[작품:[^\]]+\]\s*/g, '').trim();
   const normalized = {
     id: row.id || `q_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
     subject: row.subject || qbState.subject,
@@ -692,13 +734,14 @@ function _qbNormalizeRow(row, idx = 0) {
     publisher: row.publisher || '',
     unit: row.unit || '',
     sub_unit: row.sub_unit || '',
+    work_title: inferredWork,
     school_name: row.school_name || '',
     exam_year: row.exam_year || null,
     semester: row.semester || '',
     source_type: row.source_type || (row.twin_index > 0 ? '쌍둥이변형' : '학교기출'),
     parent_question_id: row.parent_question_id || null,
     twin_index: Number(row.twin_index) || 0,
-    concept_tag: row.concept_tag || '',
+    concept_tag: cleanConceptTag,
     concept_card: row.concept_card || null,
     level: QB_LEVELS.includes(row.level) ? row.level : '중',
     type: row.type || '객관식',
@@ -1025,7 +1068,33 @@ function _qbMatchQuestionToUnitNode(q, node) {
   return false;
 }
 
+function _qbGetWorkMajors(basePool) {
+  const pool = Array.isArray(basePool) ? basePool : _qbGetBasePoolForCounts('국어');
+  const counts = {};
+  let unspec = 0;
+  for (const q of pool) {
+    const wt = String(q.work_title || '').trim();
+    if (wt) counts[wt] = (counts[wt] || 0) + 1;
+    else unspec += 1;
+  }
+  const kw = String(qbState.workSearch || '').trim().toLowerCase();
+  const sortedWorks = Object.keys(counts)
+    .filter(w => !kw || w.toLowerCase().includes(kw))
+    .sort((a, b) => (counts[b] - counts[a]) || a.localeCompare(b, 'ko'));
+  const majors = [];
+  if (sortedWorks.length) {
+    majors.push({ major: `📖 문학·작품별 (${sortedWorks.length}작품)`, subs: sortedWorks });
+  }
+  if (unspec > 0 && (!kw || QB_WORK_UNSPECIFIED.toLowerCase().includes(kw))) {
+    majors.push({ major: '📝 비문학·문법·기타', subs: [QB_WORK_UNSPECIFIED] });
+  }
+  return majors;
+}
+
 function _qbGetCurrentMajors() {
+  if (qbState.subject === '국어' && qbState.treeMode === 'work') {
+    return _qbGetWorkMajors();
+  }
   if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
     if (_qbIsMidKorGrade()) return _qbGetMidKorUnitMajors();
     return _qbGetKorUnitMajorsRaw().map(m => ({
@@ -1061,6 +1130,12 @@ function _qbGetBasePoolForCounts(subject = qbState.subject) {
 
 function _qbCountSubMatches(subLabel, basePool, nodeMap) {
   if (!Array.isArray(basePool) || !basePool.length) return 0;
+  if (qbState.subject === '국어' && qbState.treeMode === 'work') {
+    if (subLabel === QB_WORK_UNSPECIFIED) {
+      return basePool.filter(q => !String(q.work_title || '').trim()).length;
+    }
+    return basePool.filter(q => String(q.work_title || '').trim() === subLabel).length;
+  }
   if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
     if (_qbIsMidKorGrade()) {
       return basePool.filter(q => q.unit === subLabel).length;
@@ -1139,7 +1214,15 @@ function _qbGetMatchingPool(subject = qbState.subject) {
       if (qbState.sourceTypeFilter === '학교기출' && isTwin) return false;
     }
     if (qbState.selectedSubs.length) {
-      if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
+      if (qbState.subject === '국어' && qbState.treeMode === 'work') {
+        const wt = String(q.work_title || '').trim();
+        const wantUnspec = qbState.selectedSubs.includes(QB_WORK_UNSPECIFIED);
+        if (!wt) {
+          if (!wantUnspec) return false;
+        } else if (!qbState.selectedSubs.includes(wt)) {
+          return false;
+        }
+      } else if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
         if (_qbIsMidKorGrade()) {
           if (!qbState.selectedSubs.includes(q.unit)) return false;
         } else {
@@ -1267,15 +1350,21 @@ function qbSelectCourse(c) {
 }
 
 function qbSelectTreeMode(mode) {
-  const next = mode === 'unit' ? 'unit' : 'content';
+  const next = mode === 'unit' ? 'unit' : (mode === 'work' ? 'work' : 'content');
   qbState.treeMode = next;
   qbState.selectedSubs = [];
   qbState.expandedMajors = {};
+  qbState.workSearch = '';
   if (qbState.subject === '국어' && next === 'unit' && (!qbState.publisher || qbState.publisher === '전체')) {
     const avail = _qbGetKorAvailablePublishers();
     qbState.publisher = avail[0] || '미래엔(신유식)';
   }
   renderQuestionBank();
+}
+
+function qbSetWorkSearch(val) {
+  qbState.workSearch = String(val || '');
+  _qbRenderKeepFocus('qbWorkSearchInput');
 }
 
 function qbSelectPublisher(p) {
@@ -1958,7 +2047,7 @@ function _qbRenderStep1() {
         <!-- 좌측: 과정 & 계층형 단원 체크 트리 -->
         <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-black text-[#1A365D]">${isKor ? (qbState.treeMode === 'unit' ? '단원별 트리 선택' : '내용별 트리 선택') : '단원 트리 선택'} <span class="text-xs font-semibold text-slate-400">(${qbState.selectedSubs.length ? `${qbState.selectedSubs.length}개 선택됨` : '미선택 시 전체'})</span></h2>
+            <h2 class="text-sm font-black text-[#1A365D]">${isKor ? (qbState.treeMode === 'unit' ? '단원별 트리 선택' : (qbState.treeMode === 'work' ? '작품별 분류 선택' : '내용별 트리 선택')) : '단원 트리 선택'} <span class="text-xs font-semibold text-slate-400">(${qbState.selectedSubs.length ? `${qbState.selectedSubs.length}개 선택됨` : '미선택 시 전체'})</span></h2>
             <div class="flex flex-wrap items-center gap-1.5">
               <select onchange="qbSelectGrade(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
                 ${(isKor ? ['고1', '고2', '고3', '중1', '중2', '중3'] : ['고1', '고2', '고3', '중등']).map(g => `<option value="${g}" ${qbState.grade === g ? 'selected' : ''}>${g}</option>`).join('')}
@@ -1971,9 +2060,10 @@ function _qbRenderStep1() {
                   <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
                   <button type="button" onclick="qbSelectTreeMode('unit')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'unit' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-[#0095C2]'}">단원별</button>
                   <button type="button" onclick="qbSelectTreeMode('content')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'content' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-[#0095C2]'}">내용별</button>
+                  <button type="button" onclick="qbSelectTreeMode('work')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'work' ? 'bg-amber-500 text-white shadow-xs' : 'text-slate-600 hover:text-amber-700'}">작품별</button>
                 </div>
                 <select onchange="qbSelectPublisher(this.value)" class="px-2.5 py-1.5 rounded-xl border border-[#00B0E1]/60 bg-[#eefbfe] text-[#1A365D] text-xs font-extrabold">
-                  ${qbState.treeMode === 'content' ? `<option value="전체" ${qbState.publisher === '전체' ? 'selected' : ''}>출판사 선택 (전체)</option>` : ''}
+                  ${qbState.treeMode !== 'unit' ? `<option value="전체" ${qbState.publisher === '전체' ? 'selected' : ''}>출판사 선택 (전체)</option>` : ''}
                   ${availablePublishers.map(p => `<option value="${_qbEscape(p)}" ${qbState.publisher === p ? 'selected' : ''}>${_qbEscape(p)}</option>`).join('')}
                 </select>
               ` : `
@@ -1991,18 +2081,22 @@ function _qbRenderStep1() {
           </div>
 
           ${isKor ? `
-            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border ${qbState.treeMode === 'unit' ? 'bg-[#eefbfe] border-[#00B0E1]/40' : 'bg-slate-50 border-slate-200'}">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border ${qbState.treeMode === 'unit' ? 'bg-[#eefbfe] border-[#00B0E1]/40' : (qbState.treeMode === 'work' ? 'bg-amber-50/70 border-amber-200' : 'bg-slate-50 border-slate-200')}">
               <div class="text-[11px] font-extrabold text-[#1A365D]">
                 ${qbState.treeMode === 'unit'
                   ? `📘 ${_qbEscape(qbState.publisher)} · ${_qbEscape(qbState.course)} 교과서 단원·소단원`
-                  : `📂 출판사별 내용 트리 (현재: ${_qbEscape(qbState.publisher === '전체' ? '전체 출판사' : qbState.publisher)})`}
+                  : (qbState.treeMode === 'work'
+                    ? `📖 작품별 분류 선택 (단원·출판사와 함께 조합 가능 · 현재: ${_qbEscape(qbState.publisher === '전체' ? '전체 출판사' : qbState.publisher)})`
+                    : `📂 출판사별 내용 트리 (현재: ${_qbEscape(qbState.publisher === '전체' ? '전체 출판사' : qbState.publisher)})`)}
               </div>
-              ${qbState.treeMode === 'unit' ? `
+              ${qbState.treeMode === 'work' ? `
+                <input id="qbWorkSearchInput" type="text" value="${_qbEscape(qbState.workSearch)}" oninput="qbSetWorkSearch(this.value)" placeholder="작품명 검색 (예: 소나기, 방문객)" class="px-2.5 py-1 rounded-lg border border-amber-300 bg-white text-[11px] outline-none focus:border-amber-500 w-48">
+              ` : (qbState.treeMode === 'unit' ? `
                 <div class="flex flex-wrap gap-1">
                   ${availablePublishers.map(p => `
                     <button type="button" onclick="qbSelectPublisher('${_qbEscape(p).replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${qbState.publisher === p ? 'bg-[#1A365D] text-white border-[#1A365D]' : 'bg-white text-slate-600 border-slate-200 hover:border-[#00B0E1]'}">${_qbEscape(p)}</button>
                   `).join('')}
-                </div>` : ''}
+                </div>` : '')}
             </div>
           ` : ''}
 
@@ -2232,7 +2326,7 @@ function _qbRenderStep2() {
                         <button onclick="qbDeleteDraftQ(${i})" class="w-6 h-6 rounded border border-slate-200 bg-white text-rose-500 hover:bg-rose-50 text-[10px]" title="삭제">✕</button>
                       </div>
                     </div>
-                    ${q.publisher ? `<div class="mb-1"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${_qbEscape(q.publisher)}</span></div>` : ''}
+                    ${(q.publisher || q.work_title) ? `<div class="mb-1 flex flex-wrap items-center gap-1">${q.publisher ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${_qbEscape(q.publisher)}</span>` : ''}${q.work_title ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">📖 ${_qbEscape(q.work_title)}</span>` : ''}</div>` : ''}
                     ${passageHtml}
                     <div class="text-xs text-slate-800 leading-relaxed line-clamp-3">${_qbEscape(q.stem)}</div>
                     ${q.image_url ? `<img src="${_qbEscape(q.image_url)}" class="mt-2 max-h-24 object-contain rounded border border-slate-100">` : ''}

@@ -152,6 +152,55 @@ export function normalizeChoices(rawChoices, type) {
     .slice(0, 5);
 }
 
+export function normalizeWorkTitle(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  s = s.replace(/^[〈<《「『[\s]+/, '').replace(/[〉>》」』\]\s]+$/, '').trim();
+  if (!s || /^(?:없음|해당\s*없음|미지정|none|null|-)$/i.test(s)) return '';
+  return s.slice(0, 60);
+}
+
+function isMissingWorkTitleColumnError(status, bodyText) {
+  if (status !== 400 && status !== 404) return false;
+  const txt = String(bodyText || '');
+  return txt.includes('work_title') && (txt.includes('PGRST204') || txt.includes('column') || txt.includes('schema cache'));
+}
+
+async function insertQuestionsWithFallback(supabaseUrl, serviceKey, payloads, label) {
+  const send = (body) => fetch(`${supabaseUrl}/rest/v1/questions`, {
+    method: 'POST',
+    headers: supaHeaders(serviceKey, {
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation'
+    }),
+    body: JSON.stringify(body)
+  });
+
+  let resp = await send(payloads);
+  if (!resp.ok) {
+    const errTxt = await resp.text();
+    if (isMissingWorkTitleColumnError(resp.status, errTxt)) {
+      const stripped = payloads.map(row => {
+        const { work_title, ...rest } = row;
+        if (work_title) {
+          const prevTag = String(rest.concept_tag || '').trim();
+          const prefix = `[작품:${work_title}]`;
+          rest.concept_tag = (prevTag && !prevTag.includes(prefix) ? `${prefix} ${prevTag}` : prefix).slice(0, 60);
+        }
+        return rest;
+      });
+      resp = await send(stripped);
+      if (!resp.ok) {
+        const errTxt2 = await resp.text();
+        throw new ApiError(500, `${label} DB 저장 실패 (HTTP ${resp.status}): ${errTxt2.slice(0, 240)}`, `DB_INSERT_${label}_FAILED`);
+      }
+      return await resp.json();
+    }
+    throw new ApiError(500, `${label} DB 저장 실패 (HTTP ${resp.status}): ${errTxt.slice(0, 240)}`, `DB_INSERT_${label}_FAILED`);
+  }
+  return await resp.json();
+}
+
 export function ensureTwinPrefix(stem) {
   const s = String(stem || '').trim();
   if (!s) return '[변형] 변형 문항';
@@ -329,6 +378,7 @@ function buildGeminiPrompt(product) {
     '      "passage": "문항에 해당하는 지문 원문 (지문이 없으면 빈 문자열)",',
     '      "unit": "대단원/단원명",',
     '      "sub_unit": "소단원/영역명",',
+    '      "work_title": "국어 문학 작품명과 작가 (예: 소나기(황순원), 방문객(정현종). 문학 작품이 아닌 비문학·문법·타과목은 빈 문자열)",',
     '      "type": "객관식 또는 서술형",',
     '      "level": "하 | 중 | 중상 | 상",',
     '      "stem": "원본 문항 발문",',
@@ -356,7 +406,8 @@ function buildGeminiPrompt(product) {
     '1. 모든 객관식 문항과 변형 객관식 문항은 반드시 5지선다(①~⑤)로 구성하세요.',
     '2. 서술형 문항의 choices는 빈 배열 []로 두세요.',
     '3. 모든 twin.stem 은 반드시 "[변형] " 로 시작해야 합니다.',
-    '4. 자료에 수록된 문항이 많으면 핵심 문항 최대 30개까지 품질을 유지해 추출하세요.'
+    '4. 자료에 수록된 문항이 많으면 핵심 문항 최대 30개까지 품질을 유지해 추출하세요.',
+    '5. 국어 문학 문항은 반드시 단원명(unit)·영역(sub_unit)과 함께 작품명(work_title)을 추출해 두 분류기준을 모두 채우세요.'
   ].join('\n');
 }
 
@@ -497,6 +548,7 @@ export async function extractQuestionsForMaterial(materialId, env = process.env)
     const choices = normalizeChoices(item?.choices, type);
     const unit = String(item?.unit || baseUnit || '기타').trim();
     const subUnit = String(item?.sub_unit || '').trim();
+    const workTitle = normalizeWorkTitle(item?.work_title || '');
 
     originalPayloads.push({
       subject,
@@ -505,6 +557,7 @@ export async function extractQuestionsForMaterial(materialId, env = process.env)
       publisher,
       unit,
       sub_unit: subUnit || null,
+      work_title: workTitle || null,
       passage,
       level,
       type,
@@ -532,6 +585,7 @@ export async function extractQuestionsForMaterial(materialId, env = process.env)
       publisher,
       unit,
       sub_unit: subUnit || null,
+      work_title: normalizeWorkTitle(t?.work_title || workTitle) || null,
       passage: String(t?.passage ?? passage).trim(),
       level: normalizeLevel(t?.level || level),
       type: tType,
@@ -553,39 +607,15 @@ export async function extractQuestionsForMaterial(materialId, env = process.env)
     throw new ApiError(502, '유효한 문항을 추출하지 못했습니다.', 'NO_VALID_QUESTIONS');
   }
 
-  // 원본 INSERT (return=representation 으로 parent_question_id 확보)
-  const insOrigResp = await fetch(`${supabaseUrl}/rest/v1/questions`, {
-    method: 'POST',
-    headers: supaHeaders(serviceKey, {
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation'
-    }),
-    body: JSON.stringify(originalPayloads)
-  });
-  if (!insOrigResp.ok) {
-    const errTxt = await insOrigResp.text();
-    throw new ApiError(500, `원본 문항 DB 저장 실패 (HTTP ${insOrigResp.status}): ${errTxt.slice(0, 240)}`, 'DB_INSERT_ORIG_FAILED');
-  }
-  const insertedOrigs = await insOrigResp.json();
+  // 원본 INSERT (return=representation 으로 parent_question_id 확보, work_title 컬럼 미생성 시 안전 폴백)
+  const insertedOrigs = await insertQuestionsWithFallback(supabaseUrl, serviceKey, originalPayloads, 'ORIG');
   const twinPayloads = twinDrafts.map((td, idx) => ({
     ...td,
     parent_question_id: insertedOrigs[idx]?.id || null
   }));
 
-  // 쌍둥이 INSERT
-  const insTwinResp = await fetch(`${supabaseUrl}/rest/v1/questions`, {
-    method: 'POST',
-    headers: supaHeaders(serviceKey, {
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation'
-    }),
-    body: JSON.stringify(twinPayloads)
-  });
-  if (!insTwinResp.ok) {
-    const errTxt = await insTwinResp.text();
-    throw new ApiError(500, `변형 문항 DB 저장 실패 (HTTP ${insTwinResp.status}): ${errTxt.slice(0, 240)}`, 'DB_INSERT_TWIN_FAILED');
-  }
-  const insertedTwins = await insTwinResp.json();
+  // 변형 INSERT
+  const insertedTwins = await insertQuestionsWithFallback(supabaseUrl, serviceKey, twinPayloads, 'TWIN');
 
   // material_extractions 이력 저장 (best-effort)
   try {

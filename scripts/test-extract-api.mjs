@@ -154,6 +154,7 @@ async function main() {
           passage: '나 보기가 역겨워 가실 때에는 말없이 고이 보내 드리우리다.',
           unit: '1. 문학의 이해와 감상',
           sub_unit: '현대시 화자와 표현',
+          work_title: '진달래꽃(김소월)',
           type: '객관식',
           level: '중',
           stem: '위 시의 표현상 특징으로 가장 적절한 것은?',
@@ -252,11 +253,15 @@ async function main() {
     const twins = dbQuestions.filter(q => q.source_type === '쌍둥이변형');
     assert.equal(origs.length, 2);
     assert.equal(twins.length, 2);
+    assert.equal(origs[0].unit, '1. 문학의 이해와 감상', '단원명 누락');
+    assert.equal(origs[0].sub_unit, '현대시 화자와 표현', '소단원/영역명 누락');
+    assert.equal(origs[0].work_title, '진달래꽃(김소월)', '작품명(work_title) 이중 분류 누락');
     for (const tw of twins) {
       assert.ok(tw.stem.startsWith('[변형] '), `변형 접두사 누락: ${tw.stem}`);
       assert.equal(tw.twin_index, 1);
       assert.ok(origs.some(o => o.id === tw.parent_question_id), 'parent_question_id 연결 오류');
     }
+    assert.equal(twins[0].work_title, '진달래꽃(김소월)', '변형 문항 작품명 상속 누락');
 
     // 4) 동일 자료 2차 요청 -> 409 중복 차단 & Gemini 재호출 0회
     const r409 = await fetch(endpoint, {
@@ -336,10 +341,10 @@ async function main() {
     assert.equal(Object.keys(adminCtx.qbState.dbCache).length, 0, '문제은행 캐시가 즉시 비워져야 함');
     assert.equal(adminCtx.qbAdminState.loadedSubject, null, '문제은행 관리자 캐시가 초기화되어야 함');
 
-    // 7) js/qbank.js 정규화 호환 검증 (원본 + 쌍둥이)
+    // 7) js/qbank.js 정규화 호환 검증 (원본 + 변형 + 작품명 이중 분류)
     const qbSrc = fs.readFileSync(path.join(ROOT_DIR, 'js/qbank.js'), 'utf8');
-    const qbMatch = qbSrc.match(/function _qbNormalizeRow\(row, idx = 0\) \{[\s\S]*?\n\}/);
-    assert.ok(qbMatch, '_qbNormalizeRow 함수 추출 실패');
+    const qbMatch = qbSrc.match(/const QB_NON_WORK_RE[\s\S]*?function _qbNormalizeRow\(row, idx = 0\) \{[\s\S]*?\n\}/);
+    assert.ok(qbMatch, '_qbNormalizeRow 및 작품명 헬퍼 추출 실패');
     const qbCtx = {
       QB_LEVELS: ['하', '중', '중상', '상'],
       qbState: { subject: '국어' },
@@ -350,11 +355,27 @@ async function main() {
     const normTwin = qbCtx._qbNormalizeRow(twins[0], 1);
     assert.equal(normOrig.source_type, '학교기출');
     assert.equal(normOrig.twin_index, 0);
+    assert.equal(normOrig.work_title, '진달래꽃(김소월)');
     assert.equal(normTwin.source_type, '쌍둥이변형');
     assert.equal(normTwin.twin_index, 1);
+    assert.equal(normTwin.work_title, '진달래꽃(김소월)');
     assert.equal(normTwin.parent_question_id, normOrig.id);
     assert.ok(normTwin.stem.startsWith('[변형] '));
     assert.equal(normTwin.choices.length, 5);
+    const normFallback = qbCtx._qbNormalizeRow({
+      subject: '국어',
+      concept_tag: '[작품:소나기(황순원)] 복선 파악',
+      passage: '소녀는 <보기>를 보았다.',
+      stem: '위 글의 표현은?'
+    }, 2);
+    assert.equal(normFallback.work_title, '소나기(황순원)');
+    assert.equal(normFallback.concept_tag, '복선 파악');
+    const normInferred = qbCtx._qbNormalizeRow({
+      subject: '국어',
+      passage: '다음 <보기>를 참고하여 〈슬픔이 기쁨에게〉를 감상하시오.',
+      stem: '화자의 태도로 적절한 것은?'
+    }, 3);
+    assert.equal(normInferred.work_title, '슬픔이 기쁨에게');
 
     console.log('[ALL TESTS PASS] extract-questions 서버 API(401/403/200/409/GET) + admin.js UI/중복방지 + qbank.js 호환 검증 완료');
   } finally {
