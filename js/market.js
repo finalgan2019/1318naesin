@@ -238,7 +238,7 @@ function mkState() {
       nPub: '',        // 내신: 교과서 출판사
       nRegion: '',     // 내신: 지역
       nSchool: '',     // 내신: 학교
-      viewMode: 'grid', // 'grid' (썸네일 보기) | 'list' (제목 보기)
+      viewMode: 'auto', // 'auto' (세트 있으면 세트 보기 기본) | 'set' | 'grid' (썸네일) | 'list' (제목 보기)
       pageSize: 15,     // 한 화면 자료 수 (5 | 10 | 15 | 20)
       page: 1           // 현재 페이지 (1-based)
     };
@@ -307,10 +307,23 @@ function mkResetNaesin() {
 
 function mkSetViewMode(mode) {
   const m = mkState();
-  const next = mode === 'list' ? 'list' : 'grid';
+  const next = (mode === 'list' || mode === 'grid' || mode === 'set') ? mode : 'auto';
   if (m.viewMode === next) return;
   m.viewMode = next;
+  m.page = 1;
   renderApp();
+}
+
+function mkHasCompleteUnitSets(list) {
+  return mkBuildUnitSetEntries(list).some(e => e.kind === 'set');
+}
+
+function mkResolveViewMode(list, m) {
+  const st = m || mkState();
+  if (st.viewMode === 'list') return 'list';
+  const hasSets = mkHasCompleteUnitSets(list);
+  if (hasSets && (st.viewMode === 'auto' || st.viewMode === 'set')) return 'set';
+  return 'grid';
 }
 
 function mkSetPageSize(size) {
@@ -712,22 +725,39 @@ function mkCrumbs(parts) {
     </nav>`;
 }
 
-function mkSortBar(count) {
+function mkSortBar(listOrCount) {
   const m = mkState();
   const s = appState.filters.sort;
-  const viewMode = m.viewMode === 'list' ? 'list' : 'grid';
+  const isList = Array.isArray(listOrCount);
+  const list = isList ? listOrCount : [];
+  const count = isList ? list.length : Number(listOrCount) || 0;
+  const hasSets = isList && mkHasCompleteUnitSets(list);
+  const viewMode = isList ? mkResolveViewMode(list, m) : (m.viewMode === 'list' ? 'list' : 'grid');
   const pageSize = [5, 10, 15, 20].includes(Number(m.pageSize)) ? Number(m.pageSize) : 15;
-  const totalPages = Math.max(1, Math.ceil(count / pageSize));
+  const entries = (viewMode === 'set') ? mkBuildUnitSetEntries(mkSort(list)) : null;
+  const unitTotal = viewMode === 'set' ? entries.length : count;
+  const totalPages = Math.max(1, Math.ceil(unitTotal / pageSize));
   const curPage = Math.min(Math.max(1, Number(m.page) || 1), totalPages);
+  const countLabel = viewMode === 'set'
+    ? (() => {
+        const setCount = entries.filter(e => e.kind === 'set').length;
+        return `<span>세트 <b class="text-slate-900">${setCount}</b>개</span><span class="text-xs text-slate-400">(총 ${count}건 · ${curPage} / ${totalPages} 페이지)</span>`;
+      })()
+    : `<span>자료 <b class="text-slate-900">${count}</b>개</span>${count > 0 ? `<span class="text-xs text-slate-400">(${curPage} / ${totalPages} 페이지)</span>` : ''}`;
+
   return `
     <div id="mkListAnchor" class="flex flex-wrap items-center justify-between gap-2.5 mb-4">
       <div class="flex items-center gap-2 text-sm text-slate-600">
-        <span>자료 <b class="text-slate-900">${count}</b>개</span>
-        ${count > 0 ? `<span class="text-xs text-slate-400">(${curPage} / ${totalPages} 페이지)</span>` : ''}
+        ${countLabel}
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <!-- 보기 방식 선택 (썸네일 / 제목 목록) -->
+        <!-- 보기 방식 선택 (세트 보기 / 썸네일 / 제목 보기) -->
         <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="보기 방식 선택">
+          ${hasSets ? `
+          <button type="button" onclick="mkSetViewMode('set')"
+            class="px-2.5 py-1 rounded-md text-xs font-bold inline-flex items-center gap-1 transition ${viewMode === 'set' ? 'bg-[#1A365D] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+            <span>세트 보기</span>
+          </button>` : ''}
           <button type="button" onclick="mkSetViewMode('grid')"
             class="px-2.5 py-1 rounded-md text-xs font-bold inline-flex items-center gap-1 transition ${viewMode === 'grid' ? 'bg-[#1A365D] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
             <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
@@ -819,7 +849,7 @@ function mkRenderTitleRow(item, rowNum) {
     </div>`;
 }
 
-function mkRenderPagination(total, page, pageSize, totalPages, startOverride, endOverride) {
+function mkRenderPagination(total, page, pageSize, totalPages, startOverride, endOverride, unitLabel = '자료') {
   const startItem = typeof startOverride === 'number' ? startOverride : ((page - 1) * pageSize + 1);
   const endItem = typeof endOverride === 'number' ? endOverride : Math.min(total, page * pageSize);
 
@@ -842,7 +872,7 @@ function mkRenderPagination(total, page, pageSize, totalPages, startOverride, en
   return `
     <div class="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 px-4 py-3">
       <div class="text-xs text-slate-500">
-        전체 <b class="text-slate-800">${total}</b>개 중 <b class="text-slate-800">${startItem}–${endItem}</b>번째 자료
+        전체 <b class="text-slate-800">${total}</b>개 중 <b class="text-slate-800">${startItem}–${endItem}</b>번째 ${esc(unitLabel)}
       </div>
       <div class="flex flex-wrap items-center justify-center gap-1">
         <button type="button" onclick="mkSetPage(${page - 1})" ${page <= 1 ? 'disabled' : ''}
@@ -910,78 +940,7 @@ function mkBuildUnitSetEntries(sorted) {
   return entries;
 }
 
-function mkPaginateEntries(entries, pageSize) {
-  const pages = [];
-  let curEntries = [];
-  let curItems = [];
-  let offset = 0;
-  entries.forEach(entry => {
-    const entryItems = entry.kind === 'set' ? entry.items : [entry.item];
-    const weight = entryItems.length;
-    if (curItems.length > 0 && curItems.length + weight > pageSize) {
-      pages.push({
-        entries: curEntries,
-        items: curItems,
-        startItem: offset + 1,
-        endItem: offset + curItems.length
-      });
-      offset += curItems.length;
-      curEntries = [];
-      curItems = [];
-    }
-    curEntries.push(entry);
-    curItems = curItems.concat(entryItems);
-  });
-  if (curEntries.length > 0) {
-    pages.push({
-      entries: curEntries,
-      items: curItems,
-      startItem: offset + 1,
-      endItem: offset + curItems.length
-    });
-  }
-  return pages.length ? pages : [{ entries: [], items: [], startItem: 0, endItem: 0 }];
-}
-
-function mkRenderUnitSetMiniCard(item, stageIdx) {
-  const isFree = Number(item.price) === 0;
-  const isChecked = !isFree && typeof isBulkSelected === 'function' && isBulkSelected(item.id);
-  const stageMeta = [
-    { label: '개념서', cls: 'bg-[#1A365D] text-white' },
-    { label: '1단계 피드백', cls: 'bg-teal-600 text-white' },
-    { label: '2단계 적용', cls: 'bg-sky-600 text-white' },
-    { label: '3단계 심화', cls: 'bg-indigo-600 text-white' },
-    { label: '4단계 실전', cls: 'bg-rose-600 text-white' }
-  ][stageIdx] || { label: '자료', cls: 'bg-slate-600 text-white' };
-
-  return `
-    <div data-bulk-card="${item.id}" class="bg-white rounded-xl border ${isChecked ? 'ring-2 ring-[#00B0E1] border-[#00B0E1]' : 'border-slate-200'} overflow-hidden hover:border-teal-400 hover:shadow-md transition flex flex-col min-w-0 group">
-      <div class="px-1.5 py-1 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-1">
-        <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold leading-none whitespace-nowrap ${stageMeta.cls}">${stageMeta.label}</span>
-        <div class="flex items-center gap-1 shrink-0">
-          ${!isFree ? `<label onclick="event.stopPropagation()" title="일괄구매 선택" class="w-4 h-4 rounded bg-white hover:bg-slate-50 border border-slate-300 flex items-center justify-center cursor-pointer"><input type="checkbox" data-bulk-check="${item.id}" ${isChecked ? 'checked' : ''} onchange="toggleBulkSelect('${item.id}', event)" class="w-3 h-3 accent-[#00B0E1] cursor-pointer rounded-xs"></label>` : ''}
-          <span class="px-1 py-0.5 rounded text-[9px] font-extrabold leading-none ${item.format === 'HWP' ? 'bg-blue-600 text-white' : 'bg-red-500 text-white'}">${esc(item.format || 'PDF')}</span>
-        </div>
-      </div>
-      <div class="relative h-32 bg-slate-50 p-1.5 flex items-center justify-center cursor-pointer" onclick="navigateTo('product-detail', '${item.id}')">
-        <img src="${esc(item.thumbnail)}" alt="${esc(item.title)}" class="max-h-full max-w-full w-auto h-auto object-contain rounded shadow-2xs group-hover:scale-105 transition duration-300">
-      </div>
-      <div class="p-2 flex-1 flex flex-col justify-between gap-1.5 min-w-0">
-        <h4 onclick="navigateTo('product-detail', '${item.id}')" class="text-[11.5px] font-bold text-slate-800 hover:text-teal-700 transition cursor-pointer line-clamp-2 leading-snug break-keep">${esc(item.title)}</h4>
-        <div class="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-100">
-          ${isFree
-            ? `<span class="text-[11px] font-black text-emerald-700">무료</span>
-               <button type="button" onclick="downloadFreeProduct('${item.id}', event)" title="무료 PDF 바로 받기" class="px-1.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition">받기</button>`
-            : `<span class="text-xs font-black text-slate-900 whitespace-nowrap">${Number(item.price).toLocaleString()}원</span>
-               <button type="button" onclick="addToCart('${item.id}', event)" title="장바구니 담기" class="p-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-600 transition shrink-0">
-                 <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
-               </button>`}
-        </div>
-      </div>
-    </div>`;
-}
-
-function mkRenderUnitSetRow(entry) {
+function mkRenderCompactSetRow(entry) {
   const base = entry.items[0];
   const bid = entry.baseId;
   const setPrice = (typeof UNIT_SET_PRICE === 'number' && UNIT_SET_PRICE > 0) ? UNIT_SET_PRICE : 9000;
@@ -991,44 +950,35 @@ function mkRenderUnitSetRow(entry) {
   const unitLabel = base.unit
     || String(base.title || '').replace(/\s*[\[(]?(?:개념서|개념\s*완성|1단계[^)\]]*)[\])]?/g, '').trim()
     || base.title;
-  const unitPrice = Number(base.price) || 2400;
+  const stageShort = ['개념서', '1단계', '2단계', '3단계', '4단계'];
+  const stageFull = ['개념서', '1단계 피드백', '2단계 적용학습', '3단계 심화학습', '4단계 실전학습'];
 
   return `
-    <section class="bg-white rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition overflow-hidden">
-      <div class="px-3.5 py-2.5 bg-gradient-to-r from-slate-50 via-white to-teal-50/60 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2 min-w-0">
-          <span class="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-bold whitespace-nowrap">${esc(base.grade)}${pubShort ? ` · ${esc(pubShort)}` : ''}</span>
-          <h3 class="text-sm font-black text-slate-900 leading-snug break-keep">${esc(unitLabel)}</h3>
-          <span class="px-1.5 py-0.5 rounded-full bg-[#1A365D]/10 text-[#1A365D] text-[10px] font-extrabold whitespace-nowrap">5종 완성 세트</span>
+    <div class="bg-white rounded-2xl border border-slate-200 px-4 sm:px-5 py-3.5 sm:py-4 hover:border-[#1A365D]/40 hover:shadow-sm transition flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="min-w-0 flex-1 space-y-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-bold whitespace-nowrap">${esc(base.grade)}${pubShort ? ` · ${esc(pubShort)}` : ''}</span>
+          <h3 onclick="navigateTo('product-detail', '${base.id}')" class="text-sm sm:text-[15px] font-extrabold text-slate-900 hover:text-[#1A365D] transition cursor-pointer leading-snug break-keep">${esc(unitLabel)}</h3>
         </div>
-        <span class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">개념서 + 1~4단계 문제집 · 각 ${unitPrice.toLocaleString()}원</span>
-      </div>
-      <div class="p-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_148px] xl:grid-cols-[repeat(5,minmax(0,1fr))_166px] gap-2 items-stretch">
-        ${entry.items.map((item, idx) => mkRenderUnitSetMiniCard(item, idx)).join('')}
-        <div class="col-span-2 sm:col-span-3 lg:col-span-1 rounded-xl bg-gradient-to-b from-[#13294B] via-[#1A365D] to-[#0F4C5C] text-white p-3 flex flex-col justify-between text-center shadow-sm min-w-0">
-          <div class="space-y-1">
-            <span class="inline-block px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black tracking-tight">20% 세트 할인</span>
-            <div class="text-xs font-black text-white leading-tight pt-0.5">5종 완성 세트</div>
-            <div class="text-[10px] text-sky-200 leading-tight">개념서 + 1~4단계</div>
-          </div>
-          <div class="my-2 py-2 border-y border-white/15">
-            <div class="text-[11px] text-slate-300 line-through">${sum5.toLocaleString()}원</div>
-            <div class="text-xl font-black text-amber-300 leading-tight tracking-tight">${setPrice.toLocaleString()}원</div>
-            ${save > 0 ? `<div class="mt-1 inline-block px-1.5 py-0.5 rounded bg-emerald-400/20 text-emerald-200 text-[10px] font-bold">-${save.toLocaleString()}원 절약</div>` : ''}
-          </div>
-          <div class="space-y-1.5">
-            <button type="button" onclick="addUnitSetToCart('${bid}', true, event)"
-              class="w-full py-2 px-2 rounded-lg bg-amber-300 hover:bg-amber-200 text-slate-950 text-[11.5px] font-black transition shadow-xs whitespace-nowrap">
-              할인가 바로 구매
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          ${entry.items.map((item, idx) => `
+            <button type="button" onclick="navigateTo('product-detail', '${item.id}')"
+              title="${esc(stageFull[idx])} · ${esc(item.title)} (${Number(item.price || 0).toLocaleString()}원)"
+              class="px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-[#1A365D] hover:text-white hover:border-[#1A365D] border border-slate-200/90 text-slate-700 text-xs font-bold transition whitespace-nowrap">
+              ${stageShort[idx]}
             </button>
-            <button type="button" onclick="addUnitSetToCart('${bid}', false, event)"
-              class="w-full py-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold transition whitespace-nowrap">
-              5종 세트 담기
-            </button>
-          </div>
+          `).join('')}
         </div>
       </div>
-    </section>`;
+      <div class="shrink-0">
+        <button type="button" onclick="addUnitSetToCart('${bid}', true, event)"
+          title="정가 ${sum5.toLocaleString()}원 → 20% 할인 ${setPrice.toLocaleString()}원 (-${save.toLocaleString()}원 절약) 바로 구매"
+          class="w-full md:w-auto px-5 py-2.5 rounded-xl bg-[#1A365D] hover:bg-[#132a4a] text-white text-xs sm:text-[13px] font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition whitespace-nowrap">
+          <i data-lucide="shopping-cart" class="w-4 h-4"></i>
+          <span>5종 묶음 20% 할인 (${setPrice.toLocaleString()}원)</span>
+        </button>
+      </div>
+    </div>`;
 }
 
 function mkGrid(list) {
@@ -1043,40 +993,42 @@ function mkGrid(list) {
 
   const m = mkState();
   const sorted = mkSort(list);
+  const viewMode = mkResolveViewMode(sorted, m);
+  const hasSets = mkHasCompleteUnitSets(sorted);
   const pageSize = [5, 10, 15, 20].includes(Number(m.pageSize)) ? Number(m.pageSize) : 15;
 
-  if (m.viewMode !== 'list') {
+  if (viewMode === 'set') {
     const entries = mkBuildUnitSetEntries(sorted);
-    const hasCompleteSets = entries.some(e => e.kind === 'set');
-    if (hasCompleteSets) {
-      const entryPages = mkPaginateEntries(entries, pageSize);
-      const totalPages = entryPages.length;
-      const page = Math.min(Math.max(1, Number(m.page) || 1), totalPages);
-      if (m.page !== page) m.page = page;
-      const curPageObj = entryPages[page - 1];
-      const pagedPaidIds = curPageObj.items.filter(x => Number(x.price) > 0).map(x => x.id);
-      const bulkBar = (typeof mkRenderBulkBar === 'function') ? mkRenderBulkBar(pagedPaidIds) : '';
+    const totalPages = Math.max(1, Math.ceil(entries.length / pageSize));
+    const page = Math.min(Math.max(1, Number(m.page) || 1), totalPages);
+    if (m.page !== page) m.page = page;
 
-      const blocks = [];
-      let singleBuf = [];
-      const flushSingles = () => {
-        if (!singleBuf.length) return;
-        blocks.push(`<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">${singleBuf.map(renderMarketProductCard).join('')}</div>`);
-        singleBuf = [];
-      };
-      curPageObj.entries.forEach(entry => {
-        if (entry.kind === 'set') {
-          flushSingles();
-          blocks.push(mkRenderUnitSetRow(entry));
-        } else {
-          singleBuf.push(entry.item);
-        }
-      });
-      flushSingles();
+    const startIdx = (page - 1) * pageSize;
+    const pagedEntries = entries.slice(startIdx, startIdx + pageSize);
+    const pagedItems = pagedEntries.flatMap(e => e.kind === 'set' ? e.items : [e.item]);
+    const pagedPaidIds = pagedItems.filter(x => Number(x.price) > 0).map(x => x.id);
+    const bulkBar = (typeof mkRenderBulkBar === 'function') ? mkRenderBulkBar(pagedPaidIds) : '';
 
-      const body = `<div class="space-y-4">${blocks.join('')}</div>`;
-      return mkRenderUnitSetBar(sorted, true) + bulkBar + body + mkRenderPagination(sorted.length, page, pageSize, totalPages, curPageObj.startItem, curPageObj.endItem);
-    }
+    const blocks = [];
+    let singleBuf = [];
+    const flushSingles = () => {
+      if (!singleBuf.length) return;
+      blocks.push(`<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">${singleBuf.map(renderMarketProductCard).join('')}</div>`);
+      singleBuf = [];
+    };
+    pagedEntries.forEach(entry => {
+      if (entry.kind === 'set') {
+        flushSingles();
+        blocks.push(mkRenderCompactSetRow(entry));
+      } else {
+        singleBuf.push(entry.item);
+      }
+    });
+    flushSingles();
+
+    const body = `<div class="space-y-3">${blocks.join('')}</div>`;
+    const allSets = entries.every(e => e.kind === 'set');
+    return mkRenderUnitSetBar(sorted, true) + bulkBar + body + mkRenderPagination(entries.length, page, pageSize, totalPages, startIdx + 1, startIdx + pagedEntries.length, allSets ? '세트' : '항목');
   }
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
@@ -1088,11 +1040,11 @@ function mkGrid(list) {
   const pagedPaidIds = paged.filter(x => Number(x.price) > 0).map(x => x.id);
   const bulkBar = (typeof mkRenderBulkBar === 'function') ? mkRenderBulkBar(pagedPaidIds) : '';
 
-  const body = m.viewMode === 'list'
+  const body = viewMode === 'list'
     ? `<div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">${paged.map((item, idx) => mkRenderTitleRow(item, startIndex + idx + 1)).join('')}</div>`
     : `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">${paged.map(renderMarketProductCard).join('')}</div>`;
 
-  return mkRenderUnitSetBar(sorted) + bulkBar + body + mkRenderPagination(sorted.length, page, pageSize, totalPages);
+  return mkRenderUnitSetBar(sorted, hasSets) + bulkBar + body + mkRenderPagination(sorted.length, page, pageSize, totalPages);
 }
 
 function mkSideItem(label, active, onclick, depth) {
@@ -1205,7 +1157,7 @@ function renderMarketPage() {
         ${mkCrumbs([root, { label: '검색 결과' }])}
         ${mkTitle(`"${esc(appState.filters.search)}" 검색 결과`, m.subject ? m.subject + ' 과목에서 찾았습니다.' : '')}
         <button onclick="clearSearchFilter()" class="mb-4 text-xs text-slate-500 hover:text-slate-800 underline">검색 지우기</button>
-        ${mkSortBar(list.length)}
+        ${mkSortBar(list)}
         ${mkGrid(list)}
       </div>`;
   }
@@ -1241,7 +1193,7 @@ function renderMarketPage() {
       ${mkTitle(subject + ' 자료실', '원하는 폴더를 선택하세요.')}
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">${folders.join('')}</div>
       <h3 class="text-base font-extrabold text-slate-900 mb-3">${subject} 전체 자료</h3>
-      ${mkSortBar(all.length)}
+      ${mkSortBar(all)}
       ${mkGrid(all)}`;
   } else if (m.section === 'grade') {
     crumbs.push({ label: '과정/학년', go: `mkGo({subject:${sq}, section:'grade'})` });
@@ -1343,7 +1295,7 @@ function renderMarketPage() {
         ${subjGrid}
         ${pubGrid}
         ${unitGrid}
-        ${mkSortBar(list.length)}
+        ${mkSortBar(list)}
         ${mkGrid(list)}`;
     }
   } else if (m.section === 'academy') {
@@ -1376,7 +1328,7 @@ function renderMarketPage() {
           </button>
         </div>
         <h3 class="text-base font-extrabold text-slate-900 mb-3">사관학교 · 경찰대학 전체 자료</h3>
-        ${mkSortBar(all.length)}
+        ${mkSortBar(all)}
         ${mkGrid(all)}`;
     } else if (m.part === '사관학교' && !m.subPart) {
       const allMil = mkItems({ subject, category: '사관학교·경찰대', part: '사관학교' });
@@ -1399,7 +1351,7 @@ function renderMarketPage() {
           )).join('')}
         </div>
         <h3 class="text-base font-extrabold text-slate-900 mb-3">사관학교 전체 자료</h3>
-        ${mkSortBar(allMil.length)}
+        ${mkSortBar(allMil)}
         ${mkGrid(allMil)}`;
     } else if (m.part === '사관학교' && m.subPart) {
       const list = mkItems({ subject, category: '사관학교·경찰대', part: '사관학교', subPart: m.subPart });
@@ -1407,7 +1359,7 @@ function renderMarketPage() {
       main = `
         ${mkCrumbs(crumbs.concat([milCrumb, { label: m.subPart }]))}
         ${mkTitle(`사관학교 · ${m.subPart}`, `${subject} 사관학교 ${m.subPart} 자료입니다.`)}
-        ${mkSortBar(list.length)}
+        ${mkSortBar(list)}
         ${mkGrid(list)}`;
     } else {
       const list = mkItems({ subject, category: '사관학교·경찰대', part: m.part });
@@ -1415,7 +1367,7 @@ function renderMarketPage() {
       main = `
         ${mkCrumbs(crumbs.concat([{ label: subLabel }]))}
         ${mkTitle(subLabel, `${subject} ${m.part} 자료입니다.`)}
-        ${mkSortBar(list.length)}
+        ${mkSortBar(list)}
         ${mkGrid(list)}`;
     }
   } else if (m.section === 'naesin') {
@@ -1424,7 +1376,7 @@ function renderMarketPage() {
       ${mkCrumbs(crumbs.concat([{ label: '학교 내신 기출자료' }]))}
       ${mkTitle('학교 내신 기출자료', '학년, 교과서 출판사, 지역·학교를 함께 골라 원하는 기출자료를 찾아보세요.')}
       ${mkNaesinFilters(subject, cfg.naesin, m)}
-      ${mkSortBar(list.length)}
+      ${mkSortBar(list)}
       ${mkGrid(list)}`;
   } else if (m.section === 'ebs') {
     const e = cfg.ebs;
@@ -1445,7 +1397,7 @@ function renderMarketPage() {
           ${e.parts.map(pt => mkFolder(pt, 'EBS ' + m.book, mkItems({ subject, category: 'EBS', book: m.book, part: pt }).length, `mkGo({subject:${sq}, section:'ebs', book:'${m.book}', part:'${pt}'})`, '📄')).join('')}
         </div>
         <h3 class="text-base font-extrabold text-slate-900 mb-3">EBS ${m.book} 전체</h3>
-        ${mkSortBar(all.length)}
+        ${mkSortBar(all)}
         ${mkGrid(all)}`;
     } else {
       const list = mkItems({ subject, category: 'EBS', book: m.book, part: m.part });
@@ -1453,7 +1405,7 @@ function renderMarketPage() {
       main = `
         ${mkCrumbs(m.part ? crumbs.concat([bookCrumb, { label: m.part }]) : crumbs.concat([{ label: 'EBS ' + m.book }]))}
         ${mkTitle(`EBS ${m.book}${m.part ? ' · ' + m.part : ''}`, '')}
-        ${mkSortBar(list.length)}
+        ${mkSortBar(list)}
         ${mkGrid(list)}`;
     }
   } else if (m.section === 'academy') {
@@ -1486,7 +1438,7 @@ function renderMarketPage() {
           </button>
         </div>
         <h3 class="text-base font-extrabold text-slate-900 mb-3">사관학교 · 경찰대학 전체 자료</h3>
-        ${mkSortBar(all.length)}
+        ${mkSortBar(all)}
         ${mkGrid(all)}`;
     } else if (m.part === '사관학교' && !m.subPart) {
       const allMil = mkItems({ subject, category: '사관학교·경찰대', part: '사관학교' });
@@ -1509,7 +1461,7 @@ function renderMarketPage() {
           )).join('')}
         </div>
         <h3 class="text-base font-extrabold text-slate-900 mb-3">사관학교 전체 자료</h3>
-        ${mkSortBar(allMil.length)}
+        ${mkSortBar(allMil)}
         ${mkGrid(allMil)}`;
     } else if (m.part === '사관학교' && m.subPart) {
       const list = mkItems({ subject, category: '사관학교·경찰대', part: '사관학교', subPart: m.subPart });
@@ -1517,7 +1469,7 @@ function renderMarketPage() {
       main = `
         ${mkCrumbs(crumbs.concat([milCrumb, { label: m.subPart }]))}
         ${mkTitle(`사관학교 · ${m.subPart}`, `${subject} 사관학교 ${m.subPart} 자료입니다.`)}
-        ${mkSortBar(list.length)}
+        ${mkSortBar(list)}
         ${mkGrid(list)}`;
     } else {
       const list = mkItems({ subject, category: '사관학교·경찰대', part: m.part });
@@ -1525,7 +1477,7 @@ function renderMarketPage() {
       main = `
         ${mkCrumbs(crumbs.concat([{ label: subLabel }]))}
         ${mkTitle(subLabel, `${subject} ${m.part} 자료입니다.`)}
-        ${mkSortBar(list.length)}
+        ${mkSortBar(list)}
         ${mkGrid(list)}`;
     }
   }
