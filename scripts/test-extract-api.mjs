@@ -155,6 +155,9 @@ async function main() {
           unit: '1. 문학의 이해와 감상',
           sub_unit: '현대시 화자와 표현',
           work_title: '진달래꽃(김소월)',
+          topic_domain: '문학',
+          skill_tag: '표현·전개',
+          exam_year: 2024,
           type: '객관식',
           level: '중',
           stem: '위 시의 표현상 특징으로 가장 적절한 것은?',
@@ -179,6 +182,8 @@ async function main() {
           passage: '국어의 음운 변동 중 두 음운이 만나 하나의 새로운 음운으로 줄어드는 현상은 축약이다.',
           unit: '3. 문법과 국어 규범',
           sub_unit: '음운 체계와 음운 변동',
+          topic_domain: '문법·화작',
+          skill_tag: '어휘·문법',
           type: '서술형',
           level: '상',
           stem: '‘좋다’가 [조타]로 발음될 때 일어나는 음운 변동의 명칭과 원리를 서술하시오.',
@@ -256,12 +261,20 @@ async function main() {
     assert.equal(origs[0].unit, '1. 문학의 이해와 감상', '단원명 누락');
     assert.equal(origs[0].sub_unit, '현대시 화자와 표현', '소단원/영역명 누락');
     assert.equal(origs[0].work_title, '진달래꽃(김소월)', '작품명(work_title) 이중 분류 누락');
+    assert.equal(origs[0].topic_domain, '문학', 'topic_domain 누락');
+    assert.equal(origs[0].skill_tag, '표현·전개', 'skill_tag 누락');
+    assert.equal(origs[0].exam_year, 2024, 'exam_year(2025 이전 기출) 보존 누락');
+    assert.equal(origs[1].topic_domain, '문법·화작', '문법 topic_domain 누락');
+    assert.equal(origs[1].skill_tag, '어휘·문법', '문법 skill_tag 누락');
+    assert.equal(origs[1].exam_year, 2026, 'product.title 기반 exam_year 추론 누락');
     for (const tw of twins) {
       assert.ok(tw.stem.startsWith('[변형] '), `변형 접두사 누락: ${tw.stem}`);
       assert.equal(tw.twin_index, 1);
       assert.ok(origs.some(o => o.id === tw.parent_question_id), 'parent_question_id 연결 오류');
     }
     assert.equal(twins[0].work_title, '진달래꽃(김소월)', '변형 문항 작품명 상속 누락');
+    assert.equal(twins[0].topic_domain, '문학', '변형 문항 topic_domain 상속 누락');
+    assert.equal(twins[0].skill_tag, '표현·전개', '변형 문항 skill_tag 상속 누락');
 
     // 4) 동일 자료 2차 요청 -> 409 중복 차단 & Gemini 재호출 0회
     const r409 = await fetch(endpoint, {
@@ -341,35 +354,41 @@ async function main() {
     assert.equal(Object.keys(adminCtx.qbState.dbCache).length, 0, '문제은행 캐시가 즉시 비워져야 함');
     assert.equal(adminCtx.qbAdminState.loadedSubject, null, '문제은행 관리자 캐시가 초기화되어야 함');
 
-    // 7) js/qbank.js 정규화 호환 검증 (원본 + 변형 + 작품명 이중 분류)
+    // 7) js/qbank.js 4축 정규화 호환 검증 (원본 + 변형 + 작품명 노이즈 차단 + 한자 제거 + 비문학 제재/스킬 추론)
     const qbSrc = fs.readFileSync(path.join(ROOT_DIR, 'js/qbank.js'), 'utf8');
     const qbMatch = qbSrc.match(/const QB_NON_WORK_RE[\s\S]*?function _qbNormalizeRow\(row, idx = 0\) \{[\s\S]*?\n\}/);
-    assert.ok(qbMatch, '_qbNormalizeRow 및 작품명 헬퍼 추출 실패');
+    assert.ok(qbMatch, '_qbNormalizeRow 및 4축 헬퍼 추출 실패');
     const qbCtx = {
       QB_LEVELS: ['하', '중', '중상', '상'],
       qbState: { subject: '국어' },
       _qbMakeAvoidTip: (q) => q.avoidTip || q.avoid_tip || ''
     };
-    vm.runInNewContext(qbMatch[0] + '; this._qbNormalizeRow = _qbNormalizeRow;', qbCtx);
+    vm.runInNewContext(qbMatch[0] + '; this._qbNormalizeRow = _qbNormalizeRow; this._qbCleanWorkCandidate = _qbCleanWorkCandidate; this._qbWorkKey = _qbWorkKey;', qbCtx);
     const normOrig = qbCtx._qbNormalizeRow(origs[0], 0);
     const normTwin = qbCtx._qbNormalizeRow(twins[0], 1);
     assert.equal(normOrig.source_type, '학교기출');
     assert.equal(normOrig.twin_index, 0);
     assert.equal(normOrig.work_title, '진달래꽃(김소월)');
+    assert.equal(normOrig.topic_domain, '문학');
+    assert.equal(normOrig.skill_tag, '표현·전개');
     assert.equal(normTwin.source_type, '쌍둥이변형');
     assert.equal(normTwin.twin_index, 1);
     assert.equal(normTwin.work_title, '진달래꽃(김소월)');
     assert.equal(normTwin.parent_question_id, normOrig.id);
     assert.ok(normTwin.stem.startsWith('[변형] '));
     assert.equal(normTwin.choices.length, 5);
+
     const normFallback = qbCtx._qbNormalizeRow({
       subject: '국어',
-      concept_tag: '[작품:소나기(황순원)] 복선 파악',
+      concept_tag: '[작품:소나기(황순원)] [제재:문학] 복선 파악',
       passage: '소녀는 <보기>를 보았다.',
-      stem: '위 글의 표현은?'
+      stem: '<보기>를 참고하여 위 글의 표현은?'
     }, 2);
     assert.equal(normFallback.work_title, '소나기(황순원)');
+    assert.equal(normFallback.topic_domain, '문학');
+    assert.equal(normFallback.skill_tag, '<보기> 적용');
     assert.equal(normFallback.concept_tag, '복선 파악');
+
     const normInferred = qbCtx._qbNormalizeRow({
       subject: '국어',
       passage: '다음 <보기>를 참고하여 〈슬픔이 기쁨에게〉를 감상하시오.',
@@ -377,7 +396,42 @@ async function main() {
     }, 3);
     assert.equal(normInferred.work_title, '슬픔이 기쁨에게');
 
-    console.log('[ALL TESTS PASS] extract-questions 서버 API(401/403/200/409/GET) + admin.js UI/중복방지 + qbank.js 호환 검증 완료');
+    // 노이즈 차단 & 한자 병기 제거 & 공백 통합 키 검증
+    for (const bad of ['중략', '이하 생략', '제1수', '앞부분 줄거리', '보기 1', '보기1', '4장', '설문 1', '학습 활동', '학습 자료', '학습 활동지', '사례', '조건 2', '표 1', '표준 발음', '표준 발음법', '표준 발음법의 ‘된소리되기’ 중 일부']) {
+      assert.equal(qbCtx._qbCleanWorkCandidate(bad), '', `노이즈가 차단되어야 함: ${bad}`);
+    }
+    assert.equal(qbCtx._qbCleanWorkCandidate('수라(修羅)'), '수라', '한자 전용 괄호 제거 필요');
+    assert.equal(qbCtx._qbCleanWorkCandidate('소나기(황순원)'), '소나기(황순원)', '한글 작가명은 유지되어야 함');
+    assert.equal(qbCtx._qbWorkKey('관내 분실'), qbCtx._qbWorkKey('관내분실'), '공백 중복 작품 키 통합 필요');
+
+    // 비문학 5대 제재 자동 추론 검증
+    const nonLitSci = qbCtx._qbNormalizeRow({
+      subject: '국어',
+      sub_unit: '사실적·추론적 읽기',
+      passage: '인공지능 알고리즘의 신경망 학습은 반도체 연산 장치와 데이터 처리 기술의 발전으로 가속화되었다.',
+      stem: '위 글의 내용과 일치하지 않는 것은?'
+    }, 4);
+    assert.equal(nonLitSci.topic_domain, '과학·기술', '비문학 과학·기술 자동 추론 실패');
+    assert.equal(nonLitSci.skill_tag, '내용 일치', '내용 일치 스킬 추론 실패');
+
+    const nonLitSoc = qbCtx._qbNormalizeRow({
+      subject: '국어',
+      sub_unit: '비판적·주제 통합적 읽기',
+      passage: '중앙은행의 금리 정책은 인플레이션과 환율, 소비 심리 등 거시 경제 시장 균형에 직접적인 영향을 미친다.',
+      stem: '위 글에서 추론한 내용으로 적절한 것은?'
+    }, 5);
+    assert.equal(nonLitSoc.topic_domain, '사회·경제·법', '비문학 사회·경제·법 자동 추론 실패');
+
+    const nonLitHum = qbCtx._qbNormalizeRow({
+      subject: '국어',
+      sub_unit: '사실적·추론적 읽기',
+      passage: '칸트의 도덕 철학은 인간의 이성과 의무론적 윤리, 인식론적 한계를 중심으로 보편적 규범을 탐구한다.',
+      stem: '위 글의 서술 방식으로 적절한 것은?'
+    }, 6);
+    assert.equal(nonLitHum.topic_domain, '인문·철학', '비문학 인문·철학 자동 추론 실패');
+    assert.equal(nonLitHum.skill_tag, '표현·전개', '표현·전개 스킬 추론 실패');
+
+    console.log('[ALL TESTS PASS] extract-questions 서버 API(401/403/200/409/GET) + admin.js UI/중복방지 + qbank.js 4축 분류/노이즈 차단/비문학 제재 검증 완료');
   } finally {
     appServer.close();
     mockSupa.close();

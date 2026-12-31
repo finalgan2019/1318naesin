@@ -587,6 +587,8 @@ const qbState = {
   selectedLevels: ['하', '중', '중상', '상'],
   typeFilter: '전체',
   sourceTypeFilter: '전체', // '전체' | '학교기출' | '쌍둥이변형'
+  yearFilter: 'all', // 'all' | '2025+'
+  skillFilter: '전체', // '전체' | '<보기> 적용' | '표현·전개' | '내용 일치' | '어휘·문법'
   twinBundle: 0, // 0 개별 | 1 기출+쌍둥이1 | 2 기출+쌍둥이2 | 3 기출+쌍둥이3
   sortMode: 'balanced', // 'balanced' | 'level' | 'random'
 
@@ -679,16 +681,36 @@ function _qbMakeAvoidTip(row) {
   return '핵심 개념의 정의와 자료의 조건(단위·범위)을 혼동하지 않도록 다시 점검하세요.';
 }
 
-const QB_NON_WORK_RE = /^(?:보기|조건|자료|가|나|다|라|마|바|사|아|자|차|카|타|파|하|[A-Za-z]|예시|참고|안내|표|그림|그래프|질문|핵심|요약|활동|문제|답|정답|해설|변형|쌍둥이|주석|어휘|참고자료|유의|주의|팁|기억|확인|연습|평가|선지|문항|단락|문단|윗글|아랫글|작품|\d+[\d\-.,\s]*)$/;
-const QB_WORK_UNSPECIFIED = '비문학·문법·작품 미지정';
+const QB_NON_WORK_RE = /^(?:보기|조건|자료|설문|가|나|다|라|마|바|사|아|자|차|카|타|파|하|[A-Za-z]|예시|참고|안내|표|그림|그래프|도표|질문|핵심|요약|활동|문제|답|정답|해설|변형|쌍둥이|주석|어휘|참고\s*자료|학습\s*자료|읽기\s*자료|보충\s*자료|학습\s*활동|학습\s*활동지|활동지|사례|중략|이하\s*생략|상략|후략|생략|앞부분\s*줄거리|뒷부분\s*줄거리|줄거리|전문|발췌|유의|주의|팁|기억|확인|연습|평가|선지|문항|단락|문단|윗글|아랫글|작품|본문|제시문|지문|단계|표준\s*발음|표준\s*발음법|한글\s*맞춤법|외래어\s*표기법|\d+[\d\-.,\s]*)$/;
+const QB_NON_WORK_NUM_RE = /^(?:(?:보기|조건|자료|설문|문항|질문|활동|단계|표|그림|그래프|도표|사례|예시|단락|문단)\s*(?:\d+|[A-Za-z])|(?:보기|조건|자료|설문|문항|질문|활동|단계|표|그림|그래프|도표|사례|예시)\s+[가-하])$/;
+const QB_WORK_UNSPECIFIED = '기타·미분류';
+const QB_NONLIT_DOMAINS = ['인문·철학', '사회·경제·법', '과학·기술', '예술·문화', '융합·매체'];
+const QB_GRAMMAR_DOMAINS = ['음운·발음', '품사·단어', '문장·맞춤법', '화법·작문'];
+const QB_SKILL_FILTERS = ['전체', '<보기> 적용', '표현·전개', '내용 일치', '어휘·문법'];
+const QB_TOPIC_DOMAIN_KEYWORDS = {
+  '인문·철학': ['철학', '윤리', '도덕', '이성', '인식론', '존재론', '칸트', '아리스토텔레스', '유학', '공자', '맹자', '사상', '자아', '의식', '사유', '가치관', '심리', '인지', '역사', '문명', '해석학', '인문학', '관점'],
+  '사회·경제·법': ['경제', '시장', '금리', '환율', '인플레이션', '수요', '공급', '가격', '기업', '소비', '정책', '세금', '조세', '법률', '헌법', '권리', '소송', '계약', '투표', '선거', '민주주의', '정부', '제도', '복지', '공동체', '난민', '범죄', '규범', '분배', '노동', '자본', '금융', '주식', '투자', '사회적', '재산권'],
+  '과학·기술': ['과학', '기술', '알고리즘', '인공지능', '신경망', '데이터', '네트워크', '반도체', '컴퓨터', '소프트웨어', '양자', '에너지', '물리', '화학', '분자', '원자', '생명', '유전자', '세포', '단백질', '바이러스', '백신', '의학', '기후', '탄소', '생태', '우주', '천체', '로봇', '센서', '공학', '연산', '실험'],
+  '예술·문화': ['예술', '미술', '음악', '회화', '사진', '영화', '건축', '조각', '디자인', '전시', '양식', '공연', '연극', '전통', '문화', '패션', '색채', '리듬', '멜로디', '화음', '원근법', '카메라', '박물관', '미학', '건축물', '오케스트라', '대중문화'],
+  '융합·매체': ['매체', '미디어', '뉴스', '기사', '광고', '블로그', '유튜브', '방송', '플랫폼', '복합양식', '디지털', '온라인', '인터넷', '스마트폰', '신문', '잡지', '댓글', '콘텐츠', '카드 뉴스', '동영상', '정보 전달', 'SNS', '소셜']
+};
+
+function _qbWorkKey(raw) {
+  return String(raw || '').replace(/\s+/g, '').trim();
+}
 
 function _qbCleanWorkCandidate(raw) {
   let s = String(raw || '').replace(/\s+/g, ' ').trim();
   s = s.replace(/^[〈<《「『[\s]+/, '').replace(/[〉>》」』\]\s]+$/, '').trim();
+  // 한자 전용 괄호 병기만 제거 (예: 수라(修羅) -> 수라, 소나기(황순원) 유지)
+  s = s.replace(/\([\u3400-\u9FFF\uF900-\uFAFF\s·,]+\)/g, '').replace(/\s+/g, ' ').trim();
   if (!s || s.length < 2 || s.length > 26) return '';
   if (QB_NON_WORK_RE.test(s)) return '';
-  if (/^\d+(?:\s*(?:번|쪽|페이지|문항|단계|년|월|일|행|연))?$/.test(s)) return '';
-  if (/(?:법칙|원리|효과|현상|표현법|갈래|유형|단원|평가|시험|모의고사)$/.test(s)) return '';
+  if (QB_NON_WORK_NUM_RE.test(s)) return '';
+  if (/^(?:제\s*)?\d+\s*(?:장|부|막|절|연|수|문단|번|쪽|페이지|문항|단계|년|월|일|행)$/.test(s)) return '';
+  if (/^(?:보기|조건|자료|설문|문항|질문|활동|단계|표|그림|그래프|도표|사례)\s*\d+/.test(s)) return '';
+  if (/(?:법칙|원리|효과|현상|표현법|갈래|유형|단원|평가|시험|모의고사|활동지|자료|중\s*일부|발음법|맞춤법)$/.test(s)) return '';
+  if (/^(?:표준\s*발음|한글\s*맞춤법|외래어\s*표기)/.test(s)) return '';
   return s;
 }
 
@@ -717,6 +739,81 @@ function _qbInferKoreanWorkTitle(row) {
   return '';
 }
 
+function _qbInferKoreanGrammarDomain(row) {
+  const subj = String((row && row.subject) || qbState.subject || '');
+  if (!subj.includes('국어')) return '';
+  const subU = String((row && row.sub_unit) || '');
+  const unit = String((row && row.unit) || '');
+  const stem = String((row && row.stem) || '');
+  const tag = String((row && row.concept_tag) || '');
+  const meta = `${subU} ${unit} ${tag}`;
+  if (/음운|비음화|유음화|구개음화|된소리|두음|축약|탈락|첨가|교체|발음|모음|자음|최소대립/.test(meta)) return '음운·발음';
+  if (/품사|단어|어휘|형태소|파생어|합성어|관형사|부사|명사|동사|형용사|조사|어미|유의어|반의어/.test(meta)) return '품사·단어';
+  if (/문장|담화|맞춤법|표기|문법\s*요소|높임|피동|사동|시간\s*표현|인용|띄어쓰기|문장\s*성분|안은문장|이어진문장|중세\s*국어/.test(meta)) return '문장·맞춤법';
+  if (/화법|작문|대화|발표|토론|협상|글쓰기|고쳐쓰기|논제|입론|반론|협력\s*원리|공손|경청|설득\s*전략|연설/.test(meta)) return '화법·작문';
+  if (/음운|비음화|유음화|구개음화|된소리|표준\s*발음/.test(stem)) return '음운·발음';
+  if (/한글\s*맞춤법|띄어쓰기|높임법|피동|사동|문장\s*성분/.test(stem)) return '문장·맞춤법';
+  if (/품사|형태소|파생어|합성어/.test(stem)) return '품사·단어';
+  if (/토론|협상|발표|고쳐쓰기|협력의\s*원리/.test(stem)) return '화법·작문';
+  return '';
+}
+
+function _qbInferKoreanTopicDomain(row, workTitle) {
+  const subj = String((row && row.subject) || qbState.subject || '');
+  if (!subj.includes('국어')) return '';
+  const rawExplicit = String((row && row.topic_domain) || '').replace(/\s+/g, '').trim();
+  if (rawExplicit && (QB_NONLIT_DOMAINS.includes(rawExplicit) || rawExplicit === '문학' || rawExplicit === '문법·화작')) {
+    return rawExplicit;
+  }
+  const rawTag = String((row && row.concept_tag) || '');
+  const mTag = rawTag.match(/\[제재:([^\]]{1,20})\]/);
+  if (mTag) {
+    const cleaned = mTag[1].replace(/\s+/g, '').trim();
+    if (QB_NONLIT_DOMAINS.includes(cleaned) || cleaned === '문학' || cleaned === '문법·화작') return cleaned;
+  }
+  const subU = String((row && row.sub_unit) || '');
+  const unit = String((row && row.unit) || '');
+  const meta = `${subU} ${unit}`;
+  if (workTitle || /현대시|고전시가|시조|가사|현대소설|고전소설|수필|극\s*갈래|문학|서정|서사|교술|희곡|시나리오/.test(meta)) {
+    return '문학';
+  }
+  const gd = _qbInferKoreanGrammarDomain(row);
+  if (gd && !/독서|사실적|추론적|비판적|주제\s*통합/.test(meta)) {
+    return '문법·화작';
+  }
+  const hay = `${row && row.passage ? String(row.passage).slice(0, 1800) : ''} ${row && row.stem ? row.stem : ''} ${meta}`;
+  let bestDomain = '';
+  let bestScore = 0;
+  for (const dom of QB_NONLIT_DOMAINS) {
+    const kws = QB_TOPIC_DOMAIN_KEYWORDS[dom] || [];
+    let score = 0;
+    for (const kw of kws) {
+      if (hay.includes(kw)) score += 1;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestDomain = dom;
+    }
+  }
+  if (bestScore >= 1) return bestDomain;
+  if (/독서|사실적|추론적|비판적|매체|논증|비문학/.test(meta)) return '융합·매체';
+  if (gd) return '문법·화작';
+  return '';
+}
+
+function _qbInferKoreanSkillTag(row) {
+  const explicit = String((row && row.skill_tag) || '').trim();
+  if (explicit && ['<보기> 적용', '표현·전개', '내용 일치', '어휘·문법', '서술·요약'].includes(explicit)) {
+    return explicit;
+  }
+  const stem = String((row && row.stem) || '');
+  const subU = String((row && row.sub_unit) || '');
+  if (/<보기>|보기>|보기를\s*바탕|적절한\s*적용|비교한\s*내용|비교하여/.test(stem)) return '<보기> 적용';
+  if (/표현상|전개\s*방식|서술\s*방식|서술상|어조|말하기\s*방식|화법|특징으로|구성상|설득\s*전략|논증\s*방식/.test(stem)) return '표현·전개';
+  if (/음운|발음|맞춤법|품사|문법|어휘|문맥적\s*의미|뜻풀이|사전적|표기|띄어쓰기|높임|피동|사동|단어/.test(stem) || /음운|품사|문법|맞춤법/.test(subU)) return '어휘·문법';
+  return '내용 일치';
+}
+
 function _qbNormalizeRow(row, idx = 0) {
   let choices = [];
   if (Array.isArray(row.choices)) choices = row.choices;
@@ -725,7 +822,10 @@ function _qbNormalizeRow(row, idx = 0) {
   }
   const rawConceptTag = String(row.concept_tag || '');
   const inferredWork = _qbInferKoreanWorkTitle(row);
-  const cleanConceptTag = rawConceptTag.replace(/\[작품:[^\]]+\]\s*/g, '').trim();
+  const inferredTopic = _qbInferKoreanTopicDomain(row, inferredWork);
+  const inferredGrammar = (inferredTopic === '문법·화작' || !inferredWork) ? _qbInferKoreanGrammarDomain(row) : '';
+  const inferredSkill = _qbInferKoreanSkillTag(row);
+  const cleanConceptTag = rawConceptTag.replace(/\[(?:작품|제재):[^\]]+\]\s*/g, '').trim();
   const normalized = {
     id: row.id || `q_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
     subject: row.subject || qbState.subject,
@@ -735,8 +835,12 @@ function _qbNormalizeRow(row, idx = 0) {
     unit: row.unit || '',
     sub_unit: row.sub_unit || '',
     work_title: inferredWork,
+    topic_domain: inferredTopic,
+    grammar_domain: inferredGrammar,
+    skill_tag: inferredSkill,
     school_name: row.school_name || '',
     exam_year: row.exam_year || null,
+    created_at: row.created_at || null,
     semester: row.semester || '',
     source_type: row.source_type || (row.twin_index > 0 ? '쌍둥이변형' : '학교기출'),
     parent_question_id: row.parent_question_id || null,
@@ -777,6 +881,31 @@ function _qbGetLoadedRows(subject = qbState.subject, grade = qbState.grade) {
   return [];
 }
 
+function _qbSortAndDedupeRows(merged) {
+  const seen = new Set();
+  const deduped = [];
+  for (let i = 0; i < merged.length; i++) {
+    const r = merged[i];
+    if (!r) continue;
+    const rid = r.id != null ? String(r.id) : null;
+    if (rid) {
+      if (seen.has(rid)) continue;
+      seen.add(rid);
+    }
+    deduped.push(r);
+  }
+  deduped.sort((a, b) => {
+    const ya = Number(a.exam_year) || 0;
+    const yb = Number(b.exam_year) || 0;
+    if (yb !== ya) return yb - ya;
+    const ca = String(a.created_at || '');
+    const cb = String(b.created_at || '');
+    if (cb !== ca) return cb.localeCompare(ca);
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+  return deduped.map((r, i) => _qbNormalizeRow(r, i));
+}
+
 async function _qbFetchSubjectQuestions(subject, grade = null) {
   const targetGrade = (subject === '국어') ? (grade || qbState.grade || '고1') : null;
   const cacheKey = (subject === '국어' && targetGrade && /^(고1|중1|중2|중3)$/.test(targetGrade))
@@ -787,27 +916,33 @@ async function _qbFetchSubjectQuestions(subject, grade = null) {
   }
   let rows = [];
   const client = (typeof authState !== 'undefined' && authState.client) ? authState.client : null;
+  const pageSize = 500;
+  const maxPages = 45;
   if (client) {
     try {
       let merged = [];
-      for (let page = 0; page < 20; page++) {
-        const from = page * 1000;
-        const to = from + 999;
-        let q = client.from('questions').select('*').eq('subject', subject);
-        if (subject === '국어' && targetGrade && /^(고1|중1|중2|중3)$/.test(targetGrade)) {
-          q = q.eq('grade', targetGrade);
+      for (let page = 0; page < maxPages; page++) {
+        const from = page * pageSize;
+        const to = from + pageSize - 1;
+        let data = null;
+        let error = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          let q = client.from('questions').select('*').eq('subject', subject);
+          if (subject === '국어' && targetGrade && /^(고1|중1|중2|중3)$/.test(targetGrade)) {
+            q = q.eq('grade', targetGrade);
+          }
+          // Postgres 57014 statement timeout 회피: 서버측 ORDER BY 제거 + 500건 단위 + 클라이언트 정렬
+          const res = await q.range(from, to);
+          data = res.data;
+          error = res.error;
+          if (!error && Array.isArray(data)) break;
         }
-        const { data, error } = await q
-          .order('exam_year', { ascending: false, nullsFirst: false })
-          .order('created_at', { ascending: false })
-          .order('id', { ascending: true })
-          .range(from, to);
         if (error || !Array.isArray(data) || !data.length) break;
         merged = merged.concat(data);
-        if (data.length < 1000) break;
+        if (data.length < pageSize) break;
       }
       if (merged.length) {
-        rows = merged.map((r, i) => _qbNormalizeRow(r, i));
+        rows = _qbSortAndDedupeRows(merged);
       }
     } catch (e) {
       console.warn('Supabase 문항 조회 실패:', e);
@@ -819,18 +954,23 @@ async function _qbFetchSubjectQuestions(subject, grade = null) {
       const gradeParam = (subject === '국어' && targetGrade && /^(고1|중1|중2|중3)$/.test(targetGrade))
         ? `&grade=eq.${encodeURIComponent(targetGrade)}`
         : '';
-      for (let page = 0; page < 20; page++) {
-        const from = page * 1000;
-        const url = `${window.APP_CONFIG.SUPABASE_URL}/rest/v1/questions?select=*&subject=eq.${encodeURIComponent(subject)}${gradeParam}&order=exam_year.desc.nullslast,created_at.desc,id.asc&offset=${from}&limit=1000`;
-        const res = await fetch(url, { headers: { apikey: window.APP_CONFIG.SUPABASE_ANON_KEY } });
-        if (!res.ok) break;
-        const data = await res.json();
+      for (let page = 0; page < maxPages; page++) {
+        const from = page * pageSize;
+        const url = `${window.APP_CONFIG.SUPABASE_URL}/rest/v1/questions?select=*&subject=eq.${encodeURIComponent(subject)}${gradeParam}&offset=${from}&limit=${pageSize}`;
+        let data = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const res = await fetch(url, { headers: { apikey: window.APP_CONFIG.SUPABASE_ANON_KEY } });
+          if (res.ok) {
+            data = await res.json();
+            break;
+          }
+        }
         if (!Array.isArray(data) || !data.length) break;
         merged = merged.concat(data);
-        if (data.length < 1000) break;
+        if (data.length < pageSize) break;
       }
       if (merged.length) {
-        rows = merged.map((r, i) => _qbNormalizeRow(r, i));
+        rows = _qbSortAndDedupeRows(merged);
       }
     } catch (e) {
       console.warn('REST 문항 조회 실패:', e);
@@ -1068,25 +1208,67 @@ function _qbMatchQuestionToUnitNode(q, node) {
   return false;
 }
 
+function _qbBuildWorkStats(pool) {
+  const workGroups = new Map(); // normalizedKey -> { total, labels: Map<display, cnt> }
+  const nonlitCounts = {};
+  const grammarCounts = {};
+  let unspec = 0;
+  for (const q of (pool || [])) {
+    const wt = String(q.work_title || '').trim();
+    if (wt) {
+      const k = _qbWorkKey(wt);
+      if (!workGroups.has(k)) workGroups.set(k, { total: 0, labels: new Map() });
+      const g = workGroups.get(k);
+      g.total += 1;
+      g.labels.set(wt, (g.labels.get(wt) || 0) + 1);
+      continue;
+    }
+    const td = String(q.topic_domain || '').trim();
+    if (QB_NONLIT_DOMAINS.includes(td)) {
+      nonlitCounts[td] = (nonlitCounts[td] || 0) + 1;
+      continue;
+    }
+    const gd = String(q.grammar_domain || '').trim();
+    if (QB_GRAMMAR_DOMAINS.includes(gd)) {
+      grammarCounts[gd] = (grammarCounts[gd] || 0) + 1;
+      continue;
+    }
+    unspec += 1;
+  }
+  const works = Array.from(workGroups.entries()).map(([key, g]) => {
+    const bestLabel = Array.from(g.labels.entries()).sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0], 'ko'))[0][0];
+    return { key, label: bestLabel, count: g.total };
+  }).sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label, 'ko'));
+  return { works, nonlitCounts, grammarCounts, unspec };
+}
+
 function _qbGetWorkMajors(basePool) {
   const pool = Array.isArray(basePool) ? basePool : _qbGetBasePoolForCounts('국어');
-  const counts = {};
-  let unspec = 0;
-  for (const q of pool) {
-    const wt = String(q.work_title || '').trim();
-    if (wt) counts[wt] = (counts[wt] || 0) + 1;
-    else unspec += 1;
-  }
+  const { works, nonlitCounts, grammarCounts, unspec } = _qbBuildWorkStats(pool);
   const kw = String(qbState.workSearch || '').trim().toLowerCase();
-  const sortedWorks = Object.keys(counts)
-    .filter(w => !kw || w.toLowerCase().includes(kw))
-    .sort((a, b) => (counts[b] - counts[a]) || a.localeCompare(b, 'ko'));
   const majors = [];
-  if (sortedWorks.length) {
-    majors.push({ major: `📖 문학·작품별 (${sortedWorks.length}작품)`, subs: sortedWorks });
+
+  const filteredWorks = works.filter(w => !kw || w.label.toLowerCase().includes(kw) || w.key.toLowerCase().includes(kw));
+  if (filteredWorks.length) {
+    majors.push({ major: `📖 문학 작품별 (${filteredWorks.length}작품)`, subs: filteredWorks.map(w => w.label) });
   }
+
+  const nonlitSubs = QB_NONLIT_DOMAINS
+    .filter(d => (nonlitCounts[d] || 0) > 0 && (!kw || d.toLowerCase().includes(kw) || '비문학'.includes(kw)))
+    .map(d => `제재:${d}`);
+  if (nonlitSubs.length) {
+    majors.push({ major: '📰 비문학 제재별', subs: nonlitSubs });
+  }
+
+  const grammarSubs = QB_GRAMMAR_DOMAINS
+    .filter(d => (grammarCounts[d] || 0) > 0 && (!kw || d.toLowerCase().includes(kw) || '문법'.includes(kw) || '화작'.includes(kw)))
+    .map(d => `영역:${d}`);
+  if (grammarSubs.length) {
+    majors.push({ major: '🔤 문법·화작 영역별', subs: grammarSubs });
+  }
+
   if (unspec > 0 && (!kw || QB_WORK_UNSPECIFIED.toLowerCase().includes(kw))) {
-    majors.push({ major: '📝 비문학·문법·기타', subs: [QB_WORK_UNSPECIFIED] });
+    majors.push({ major: '📝 기타 미분류', subs: [QB_WORK_UNSPECIFIED] });
   }
   return majors;
 }
@@ -1115,26 +1297,50 @@ function _qbGetAvailableCourses() {
   return [];
 }
 
+function _qbMatchesYearAndSkill(q, subject) {
+  if (qbState.yearFilter === '2025+' && !(Number(q.exam_year) >= 2025)) return false;
+  if (subject === '국어' && qbState.skillFilter && qbState.skillFilter !== '전체') {
+    if ((q.skill_tag || '') !== qbState.skillFilter) return false;
+  }
+  return true;
+}
+
 function _qbGetBasePoolForCounts(subject = qbState.subject) {
   const all = _qbGetLoadedRows(subject, qbState.grade);
   const fallback = all.length ? all : (subject === '국어' && _qbIsMidKorGrade() ? [] : (QB_BUILTIN_BANK[subject] || []).map((r, i) => _qbNormalizeRow(r, i)));
   const hasCourseMatches = !!(qbState.course && fallback.some(q => q.course === qbState.course));
-  const hasModernVerified = fallback.some(q => (!hasCourseMatches || q.course === qbState.course) && Number(q.exam_year) >= 2023);
   return fallback.filter(q => {
     if (hasCourseMatches && q.course !== qbState.course) return false;
-    if (hasModernVerified && !(Number(q.exam_year) >= 2023)) return false;
     if (qbState.publisher && qbState.publisher !== '전체' && (q.publisher || '') !== qbState.publisher) return false;
+    if (!_qbMatchesYearAndSkill(q, subject)) return false;
     return true;
   });
+}
+
+function _qbMatchesWorkToken(q, token) {
+  const t = String(token || '');
+  if (!t) return false;
+  if (t.startsWith('제재:')) {
+    const dom = t.slice(3);
+    return !String(q.work_title || '').trim() && String(q.topic_domain || '').trim() === dom;
+  }
+  if (t.startsWith('영역:')) {
+    const gdom = t.slice(3);
+    return !String(q.work_title || '').trim() && !QB_NONLIT_DOMAINS.includes(String(q.topic_domain || '').trim()) && String(q.grammar_domain || '').trim() === gdom;
+  }
+  if (t === QB_WORK_UNSPECIFIED) {
+    return !String(q.work_title || '').trim() &&
+      !QB_NONLIT_DOMAINS.includes(String(q.topic_domain || '').trim()) &&
+      !QB_GRAMMAR_DOMAINS.includes(String(q.grammar_domain || '').trim());
+  }
+  const wk = _qbWorkKey(q.work_title);
+  return !!wk && wk === _qbWorkKey(t);
 }
 
 function _qbCountSubMatches(subLabel, basePool, nodeMap) {
   if (!Array.isArray(basePool) || !basePool.length) return 0;
   if (qbState.subject === '국어' && qbState.treeMode === 'work') {
-    if (subLabel === QB_WORK_UNSPECIFIED) {
-      return basePool.filter(q => !String(q.work_title || '').trim()).length;
-    }
-    return basePool.filter(q => String(q.work_title || '').trim() === subLabel).length;
+    return basePool.filter(q => _qbMatchesWorkToken(q, subLabel)).length;
   }
   if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
     if (_qbIsMidKorGrade()) {
@@ -1200,11 +1406,9 @@ function _qbGetMatchingPool(subject = qbState.subject) {
   const loaded = _qbGetLoadedRows(subject, qbState.grade);
   const all = loaded.length ? loaded : (subject === '국어' && _qbIsMidKorGrade() ? [] : (QB_BUILTIN_BANK[subject] || []).map((r, i) => _qbNormalizeRow(r, i)));
   const hasCourseMatches = !!(qbState.course && all.some(q => q.course === qbState.course));
-  const hasModernVerified = all.some(q => (!hasCourseMatches || q.course === qbState.course) && Number(q.exam_year) >= 2023);
   return all.filter(q => {
     if (hasCourseMatches && q.course !== qbState.course) return false;
-    // 2022 개정 선별·검수 문항(2023·2025·2026)이 존재하는 과정은 구버전(exam_year=null) 문항 자동 제외
-    if (hasModernVerified && !(Number(q.exam_year) >= 2023)) return false;
+    if (!_qbMatchesYearAndSkill(q, subject)) return false;
     if (qbState.publisher && qbState.publisher !== '전체' && (q.publisher || '') !== qbState.publisher) return false;
     if (qbState.selectedLevels.length && !qbState.selectedLevels.includes(q.level)) return false;
     if (qbState.typeFilter !== '전체' && q.type !== qbState.typeFilter) return false;
@@ -1215,13 +1419,7 @@ function _qbGetMatchingPool(subject = qbState.subject) {
     }
     if (qbState.selectedSubs.length) {
       if (qbState.subject === '국어' && qbState.treeMode === 'work') {
-        const wt = String(q.work_title || '').trim();
-        const wantUnspec = qbState.selectedSubs.includes(QB_WORK_UNSPECIFIED);
-        if (!wt) {
-          if (!wantUnspec) return false;
-        } else if (!qbState.selectedSubs.includes(wt)) {
-          return false;
-        }
+        if (!qbState.selectedSubs.some(tok => _qbMatchesWorkToken(q, tok))) return false;
       } else if (qbState.subject === '국어' && qbState.treeMode === 'unit') {
         if (_qbIsMidKorGrade()) {
           if (!qbState.selectedSubs.includes(q.unit)) return false;
@@ -2047,7 +2245,7 @@ function _qbRenderStep1() {
         <!-- 좌측: 과정 & 계층형 단원 체크 트리 -->
         <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-black text-[#1A365D]">${isKor ? (qbState.treeMode === 'unit' ? '단원별 트리 선택' : (qbState.treeMode === 'work' ? '작품별 분류 선택' : '내용별 트리 선택')) : '단원 트리 선택'} <span class="text-xs font-semibold text-slate-400">(${qbState.selectedSubs.length ? `${qbState.selectedSubs.length}개 선택됨` : '미선택 시 전체'})</span></h2>
+            <h2 class="text-sm font-black text-[#1A365D]">${isKor ? (qbState.treeMode === 'unit' ? '단원별 트리 선택' : (qbState.treeMode === 'work' ? '작품·제재별 분류 선택' : '내용별 트리 선택')) : '단원 트리 선택'} <span class="text-xs font-semibold text-slate-400">(${qbState.selectedSubs.length ? `${qbState.selectedSubs.length}개 선택됨` : '미선택 시 전체'})</span></h2>
             <div class="flex flex-wrap items-center gap-1.5">
               <select onchange="qbSelectGrade(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
                 ${(isKor ? ['고1', '고2', '고3', '중1', '중2', '중3'] : ['고1', '고2', '고3', '중등']).map(g => `<option value="${g}" ${qbState.grade === g ? 'selected' : ''}>${g}</option>`).join('')}
@@ -2060,7 +2258,7 @@ function _qbRenderStep1() {
                   <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
                   <button type="button" onclick="qbSelectTreeMode('unit')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'unit' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-[#0095C2]'}">단원별</button>
                   <button type="button" onclick="qbSelectTreeMode('content')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'content' ? 'bg-[#00B0E1] text-white shadow-xs' : 'text-slate-600 hover:text-[#0095C2]'}">내용별</button>
-                  <button type="button" onclick="qbSelectTreeMode('work')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'work' ? 'bg-amber-500 text-white shadow-xs' : 'text-slate-600 hover:text-amber-700'}">작품별</button>
+                  <button type="button" onclick="qbSelectTreeMode('work')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${qbState.treeMode === 'work' ? 'bg-amber-500 text-white shadow-xs' : 'text-slate-600 hover:text-amber-700'}">작품·제재별</button>
                 </div>
                 <select onchange="qbSelectPublisher(this.value)" class="px-2.5 py-1.5 rounded-xl border border-[#00B0E1]/60 bg-[#eefbfe] text-[#1A365D] text-xs font-extrabold">
                   ${qbState.treeMode !== 'unit' ? `<option value="전체" ${qbState.publisher === '전체' ? 'selected' : ''}>출판사 선택 (전체)</option>` : ''}
@@ -2086,11 +2284,11 @@ function _qbRenderStep1() {
                 ${qbState.treeMode === 'unit'
                   ? `📘 ${_qbEscape(qbState.publisher)} · ${_qbEscape(qbState.course)} 교과서 단원·소단원`
                   : (qbState.treeMode === 'work'
-                    ? `📖 작품별 분류 선택 (단원·출판사와 함께 조합 가능 · 현재: ${_qbEscape(qbState.publisher === '전체' ? '전체 출판사' : qbState.publisher)})`
+                    ? `📖 문학 작품 · 📰 비문학 제재 · 🔤 문법·화작 (단원·출판사와 조합 가능 · 현재: ${_qbEscape(qbState.publisher === '전체' ? '전체 출판사' : qbState.publisher)})`
                     : `📂 출판사별 내용 트리 (현재: ${_qbEscape(qbState.publisher === '전체' ? '전체 출판사' : qbState.publisher)})`)}
               </div>
               ${qbState.treeMode === 'work' ? `
-                <input id="qbWorkSearchInput" type="text" value="${_qbEscape(qbState.workSearch)}" oninput="qbSetWorkSearch(this.value)" placeholder="작품명 검색 (예: 소나기, 방문객)" class="px-2.5 py-1 rounded-lg border border-amber-300 bg-white text-[11px] outline-none focus:border-amber-500 w-48">
+                <input id="qbWorkSearchInput" type="text" value="${_qbEscape(qbState.workSearch)}" oninput="qbSetWorkSearch(this.value)" placeholder="작품명·제재 검색 (예: 소나기, 과학·기술)" class="px-2.5 py-1 rounded-lg border border-amber-300 bg-white text-[11px] outline-none focus:border-amber-500 w-56">
               ` : (qbState.treeMode === 'unit' ? `
                 <div class="flex flex-wrap gap-1">
                   ${availablePublishers.map(p => `
@@ -2122,13 +2320,14 @@ function _qbRenderStep1() {
                         const ck = qbState.selectedSubs.includes(sub);
                         const matchCnt = _qbCountSubMatches(sub, basePoolForCounts, unitNodeMap);
                         const safeSubAttr = _qbEscape(sub).replace(/'/g, "\\'");
+                        const displaySub = String(sub).replace(/^(?:제재|영역):/, '');
                         return `
                           <label class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
                             ck ? 'bg-[#e8f9fd] border-[#00B0E1] text-[#1A365D] font-bold' : 'border-slate-100 hover:bg-slate-50 text-slate-600'
                           }">
                             <span class="flex items-center gap-2 min-w-0">
                               <input type="checkbox" ${ck ? 'checked' : ''} onchange="qbToggleSub('${safeSubAttr}')" class="w-3.5 h-3.5 accent-[#00B0E1] shrink-0">
-                              <span class="truncate" title="${_qbEscape(sub)}">${_qbEscape(sub)}</span>
+                              <span class="truncate" title="${_qbEscape(displaySub)}">${_qbEscape(displaySub)}</span>
                             </span>
                             <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${matchCnt > 0 ? (ck ? 'bg-[#00B0E1] text-white' : 'bg-slate-100 text-slate-600') : 'bg-slate-50 text-slate-300'}">${matchCnt}</span>
                           </label>`;
@@ -2191,6 +2390,34 @@ function _qbRenderStep1() {
                   }">${o.label}</button>`).join('')}
               </div>
             </div>
+
+            <div>
+              <label class="block text-xs font-black text-[#1A365D] mb-2">기출 연도</label>
+              <div class="grid grid-cols-2 gap-1.5">
+                ${[
+                  { id: 'all', label: '전체 연도 (2025 이전 포함)' },
+                  { id: '2025+', label: '2025~2026 (22개정)' }
+                ].map(o => `
+                  <button onclick="qbState.yearFilter='${o.id}';renderQuestionBank()" class="py-2 px-1.5 rounded-xl text-[11px] font-extrabold border transition ${
+                    qbState.yearFilter === o.id ? 'bg-[#1A365D] text-white border-[#1A365D]' : 'bg-white text-slate-600 border-slate-200 hover:border-[#00B0E1]'
+                  }">${o.label}</button>`).join('')}
+              </div>
+            </div>
+
+            ${isKor ? `
+              <div>
+                <label class="block text-xs font-black text-[#1A365D] mb-2">출제 유형 (스킬)</label>
+                <div class="flex flex-wrap gap-1.5">
+                  ${QB_SKILL_FILTERS.map(sk => {
+                    const safeSk = _qbEscape(sk).replace(/'/g, "\\'");
+                    const active = qbState.skillFilter === sk;
+                    return `<button onclick="qbState.skillFilter='${safeSk}';renderQuestionBank()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition ${
+                      active ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-200 hover:border-amber-300'
+                    }">${_qbEscape(sk)}</button>`;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
 
             <div>
               <label class="block text-xs font-black text-[#1A365D] mb-2">변형 자동 묶음 출제</label>
@@ -2326,7 +2553,7 @@ function _qbRenderStep2() {
                         <button onclick="qbDeleteDraftQ(${i})" class="w-6 h-6 rounded border border-slate-200 bg-white text-rose-500 hover:bg-rose-50 text-[10px]" title="삭제">✕</button>
                       </div>
                     </div>
-                    ${(q.publisher || q.work_title) ? `<div class="mb-1 flex flex-wrap items-center gap-1">${q.publisher ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${_qbEscape(q.publisher)}</span>` : ''}${q.work_title ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">📖 ${_qbEscape(q.work_title)}</span>` : ''}</div>` : ''}
+                    ${(q.publisher || q.work_title || (q.subject === '국어' && (q.topic_domain || q.skill_tag))) ? `<div class="mb-1 flex flex-wrap items-center gap-1">${q.publisher ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${_qbEscape(q.publisher)}</span>` : ''}${q.work_title ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">📖 ${_qbEscape(q.work_title)}</span>` : (q.subject === '국어' && q.topic_domain && QB_NONLIT_DOMAINS.includes(q.topic_domain) ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">📰 ${_qbEscape(q.topic_domain)}</span>` : (q.subject === '국어' && q.grammar_domain ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">🔤 ${_qbEscape(q.grammar_domain)}</span>` : ''))}${q.subject === '국어' && q.skill_tag ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200">${_qbEscape(q.skill_tag)}</span>` : ''}</div>` : ''}
                     ${passageHtml}
                     <div class="text-xs text-slate-800 leading-relaxed line-clamp-3">${_qbEscape(q.stem)}</div>
                     ${q.image_url ? `<img src="${_qbEscape(q.image_url)}" class="mt-2 max-h-24 object-contain rounded border border-slate-100">` : ''}
@@ -2374,7 +2601,7 @@ function _qbRenderStep2() {
                       <button onclick="qbAddCandidate('${c.id}')" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-900 hover:text-white text-slate-700 text-[11px] font-extrabold transition">+ 추가</button>
                     </div>
                   </div>
-                  ${c.publisher ? `<div class="mb-1"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${_qbEscape(c.publisher)}</span></div>` : ''}
+                  ${(c.publisher || c.work_title || (c.subject === '국어' && (c.topic_domain || c.skill_tag))) ? `<div class="mb-1 flex flex-wrap items-center gap-1">${c.publisher ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">${_qbEscape(c.publisher)}</span>` : ''}${c.work_title ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">📖 ${_qbEscape(c.work_title)}</span>` : (c.subject === '국어' && c.topic_domain && QB_NONLIT_DOMAINS.includes(c.topic_domain) ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">📰 ${_qbEscape(c.topic_domain)}</span>` : (c.subject === '국어' && c.grammar_domain ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">🔤 ${_qbEscape(c.grammar_domain)}</span>` : ''))}${c.subject === '국어' && c.skill_tag ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200">${_qbEscape(c.skill_tag)}</span>` : ''}</div>` : ''}
                   ${c.passage ? `<div class="mb-1.5 px-2 py-1 rounded-md bg-slate-50 border border-slate-200 text-[10.5px] text-slate-600 truncate">📄 지문: ${_qbEscape(String(c.passage).replace(/\s+/g, ' ').slice(0, 55))}${String(c.passage).length > 55 ? '…' : ''}</div>` : ''}
                   <div class="text-xs text-slate-700 leading-relaxed line-clamp-3">${_qbEscape(c.stem)}</div>
                   ${c.image_url ? `<img src="${_qbEscape(c.image_url)}" class="mt-2 max-h-20 object-contain rounded border border-slate-100">` : ''}

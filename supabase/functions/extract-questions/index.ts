@@ -220,9 +220,9 @@ Deno.serve(async (req: Request) => {
   const prompt = [
     '대한민국 중·고등 내신/수능 출제위원 전문가로서 첨부 PDF에서 지문과 문항을 추출하고 각 문항당 유사·변형 문항 1개를 생성하세요.',
     `자료명: ${product.title || ''}, 학년: ${product.grade || ''}, 과목: ${product.subject || ''}, 단원: ${product.unit || ''}`,
-    '반드시 {"questions":[{"passage":"","unit":"","sub_unit":"","work_title":"국어 문학 작품명(작가), 비문학/문법/타과목은 빈 문자열","type":"객관식|서술형","level":"하|중|중상|상","stem":"","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":"","twin":{"passage":"","type":"객관식|서술형","level":"하|중|중상|상","stem":"[변형] ...","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":""}}]} JSON으로만 응답하세요.',
+    '반드시 {"questions":[{"passage":"","unit":"","sub_unit":"","work_title":"국어 문학 작품명(작가), 비문학/문법/타과목은 빈 문자열, 한자 병기 제거","topic_domain":"인문·철학|사회·경제·법|과학·기술|예술·문화|융합·매체|문학|문법·화작","skill_tag":"<보기> 적용|표현·전개|내용 일치|어휘·문법|서술·요약","exam_year":2026,"type":"객관식|서술형","level":"하|중|중상|상","stem":"","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":"","twin":{"passage":"","type":"객관식|서술형","level":"하|중|중상|상","stem":"[변형] ...","choices":["① ...","② ...","③ ...","④ ...","⑤ ..."],"answer":"","explanation":"","concept_tag":"","avoid_tip":""}}]} JSON으로만 응답하세요.',
     '모든 twin.stem은 "[변형] "로 시작하고, 객관식은 5지선다(①~⑤), 서술형 choices는 []로 두세요. 최대 30문항.',
-    '국어 문학 문항은 단원명(unit)·영역(sub_unit)과 함께 작품명(work_title)을 모두 추출하세요.',
+    '국어 문항은 unit·sub_unit·work_title·topic_domain·skill_tag·exam_year를 모두 추출하세요. 비문학은 work_title을 비우고 topic_domain에 5대 제재를 넣으세요.',
   ].join('\n');
 
   const gResp = await fetch(
@@ -251,31 +251,82 @@ Deno.serve(async (req: Request) => {
   const schoolName = String(product.school || product.title || '').slice(0, 120);
 
   const normalizeWorkTitle = (raw: unknown) => {
-    const s = String(raw || '').trim().replace(/^[〈<《「『[\s]+/, '').replace(/[〉>》」』\]\s]+$/, '').trim();
-    if (!s || /^(?:없음|해당\s*없음|미지정|none|null|-)$/i.test(s)) return '';
+    let s = String(raw || '').trim().replace(/^[〈<《「『[\s]+/, '').replace(/[〉>》」』\]\s]+$/, '').trim();
+    s = s.replace(/\([\u3400-\u9FFF\uF900-\uFAFF\s·,]+\)/g, '').replace(/\s+/g, ' ').trim();
+    if (!s || /^(?:없음|해당\s*없음|미지정|none|null|-|중략|이하\s*생략|상략|후략|생략|앞부분\s*줄거리|뒷부분\s*줄거리|줄거리|전문|발췌|참고|예시|사례|활동|학습\s*활동|학습\s*활동지|학습\s*자료|참고\s*자료|읽기\s*자료|보충\s*자료|표준\s*발음|표준\s*발음법|한글\s*맞춤법)$/i.test(s)) return '';
+    if (/^(?:보기|조건|자료|설문|문항|질문|활동|단계|표|그림|그래프|사례)\s*(?:\d+|[A-Za-z가-하])?$/i.test(s)) return '';
+    if (/^(?:제\s*)?\d+\s*(?:장|부|막|절|연|수|문단)$/.test(s)) return '';
     return s.slice(0, 60);
   };
+  const VALID_TOPIC_DOMAINS = new Set(['인문·철학', '사회·경제·법', '과학·기술', '예술·문화', '융합·매체', '문학', '문법·화작']);
+  const VALID_SKILL_TAGS = new Set(['<보기> 적용', '표현·전개', '내용 일치', '어휘·문법', '서술·요약']);
+  const normalizeTopicDomain = (raw: unknown) => {
+    const s = String(raw || '').replace(/\s+/g, '').trim();
+    if (!s || /^(?:없음|해당없음|none|null|-)$/i.test(s)) return '';
+    if (VALID_TOPIC_DOMAINS.has(s)) return s;
+    if (s.includes('문학')) return '문학';
+    if (s.includes('문법') || s.includes('화법') || s.includes('작문') || s.includes('화작') || s.includes('언어')) return '문법·화작';
+    if (s.includes('인문') || s.includes('철학') || s.includes('역사') || s.includes('사상')) return '인문·철학';
+    if (s.includes('사회') || s.includes('경제') || s.includes('법') || s.includes('정치') || s.includes('윤리')) return '사회·경제·법';
+    if (s.includes('과학') || s.includes('기술') || s.includes('생명') || s.includes('물리') || s.includes('공학') || s.includes('AI')) return '과학·기술';
+    if (s.includes('예술') || s.includes('문화') || s.includes('음악') || s.includes('미술') || s.includes('영화') || s.includes('건축')) return '예술·문화';
+    if (s.includes('융합') || s.includes('매체') || s.includes('복합')) return '융합·매체';
+    return '';
+  };
+  const normalizeSkillTag = (raw: unknown) => {
+    const s = String(raw || '').trim();
+    if (!s || /^(?:없음|해당\s*없음|none|null|-)$/i.test(s)) return '';
+    if (VALID_SKILL_TAGS.has(s)) return s;
+    if (s.includes('보기') || s.includes('적용') || s.includes('비교')) return '<보기> 적용';
+    if (s.includes('표현') || s.includes('전개') || s.includes('화법') || s.includes('어조') || s.includes('서술상') || s.includes('특징')) return '표현·전개';
+    if (s.includes('어휘') || s.includes('문법') || s.includes('음운') || s.includes('품사') || s.includes('맞춤법') || s.includes('발음')) return '어휘·문법';
+    if (s.includes('서술') || s.includes('요약') || s.includes('주제')) return '서술·요약';
+    if (s.includes('일치') || s.includes('이해') || s.includes('추론') || s.includes('파악')) return '내용 일치';
+    return '';
+  };
+  const inferExamYear = (rawYear: unknown) => {
+    const y = Number(rawYear);
+    if (Number.isInteger(y) && y >= 2000 && y <= 2099) return y;
+    const hay = `${product.title || ''} ${product.school || ''} ${materialId}`;
+    const m = hay.match(/\b(20[12]\d)\b/);
+    return m ? Number(m[1]) : null;
+  };
+  const OPTIONAL_COLS = ['work_title', 'topic_domain', 'skill_tag'];
   const insertWithFallback = async (rows: Record<string, unknown>[]) => {
     const send = (b: Record<string, unknown>[]) => fetch(`${supabaseUrl}/rest/v1/questions`, {
       method: 'POST',
       headers: { ...supaHeaders, 'Content-Type': 'application/json', Prefer: 'return=representation' },
       body: JSON.stringify(b),
     });
-    let r = await send(rows);
-    if (!r.ok) {
+    let current = rows;
+    const removed = new Set<string>();
+    let r = await send(current);
+    for (let attempt = 0; attempt < OPTIONAL_COLS.length && !r.ok; attempt++) {
       const et = await r.text();
-      if ((r.status === 400 || r.status === 404) && et.includes('work_title')) {
-        const stripped = rows.map((row) => {
-          const { work_title, ...rest } = row;
-          if (work_title) {
-            const pt = String(rest.concept_tag || '').trim();
-            const px = `[작품:${work_title}]`;
-            rest.concept_tag = (pt && !pt.includes(px) ? `${px} ${pt}` : px).slice(0, 60);
-          }
-          return rest;
-        });
-        r = await send(stripped);
+      if (r.status !== 400 && r.status !== 404) {
+        return new Response(et, { status: r.status, headers: { 'Content-Type': 'application/json' } });
       }
+      const missing = OPTIONAL_COLS.filter((c) => !removed.has(c) && et.includes(c));
+      if (!missing.length) {
+        return new Response(et, { status: r.status, headers: { 'Content-Type': 'application/json' } });
+      }
+      for (const c of missing) removed.add(c);
+      current = rows.map((row) => {
+        const next: Record<string, unknown> = { ...row };
+        const pxs: string[] = [];
+        if (removed.has('work_title') && next.work_title) pxs.push(`[작품:${next.work_title}]`);
+        if (removed.has('topic_domain') && next.topic_domain) pxs.push(`[제재:${next.topic_domain}]`);
+        for (const c of removed) delete next[c];
+        if (pxs.length) {
+          let tag = String(next.concept_tag || '').trim();
+          for (const px of pxs) {
+            if (!tag.includes(px)) tag = tag ? `${px} ${tag}` : px;
+          }
+          next.concept_tag = tag.slice(0, 60);
+        }
+        return next;
+      });
+      r = await send(current);
     }
     return r;
   };
@@ -289,15 +340,20 @@ Deno.serve(async (req: Request) => {
     const unit = String(item?.unit || product.unit || '기타').trim();
     const subUnit = String(item?.sub_unit || '').trim() || null;
     const workTitle = normalizeWorkTitle(item?.work_title || '') || null;
+    const topicDomain = normalizeTopicDomain(item?.topic_domain || '') || null;
+    const skillTag = normalizeSkillTag(item?.skill_tag || '') || null;
+    const examYear = inferExamYear(item?.exam_year);
     const passage = String(item?.passage || '').trim();
     origPayloads.push({
-      subject, grade, course, publisher, unit, sub_unit: subUnit, work_title: workTitle, passage,
+      subject, grade, course, publisher, unit, sub_unit: subUnit,
+      work_title: workTitle, topic_domain: topicDomain, skill_tag: skillTag, passage,
       level: normalizeLevel(item?.level), type, stem,
       choices: normalizeChoices(item?.choices, type),
       answer: String(item?.answer || '').trim(),
       explanation: String(item?.explanation || '').trim() || '교과 핵심 원리를 적용하여 풀이합니다.',
       source_file: materialId, source_type: '학교기출', parent_question_id: null, twin_index: 0,
-      school_name: schoolName, semester, concept_tag: String(item?.concept_tag || '').slice(0, 30) || null,
+      school_name: schoolName, exam_year: examYear, semester,
+      concept_tag: String(item?.concept_tag || '').slice(0, 30) || null,
       avoid_tip: String(item?.avoid_tip || '').trim() || null,
     });
     const t = item?.twin || {};
@@ -305,6 +361,8 @@ Deno.serve(async (req: Request) => {
     twinDrafts.push({
       subject, grade, course, publisher, unit, sub_unit: subUnit,
       work_title: normalizeWorkTitle(t?.work_title || workTitle) || null,
+      topic_domain: normalizeTopicDomain(t?.topic_domain || topicDomain) || null,
+      skill_tag: normalizeSkillTag(t?.skill_tag || skillTag) || null,
       passage: String(t?.passage ?? passage).trim(),
       level: normalizeLevel(t?.level || item?.level), type: tType,
       stem: ensureTwinPrefix(t?.stem || `${stem} (변형)`),
@@ -312,7 +370,8 @@ Deno.serve(async (req: Request) => {
       answer: String(t?.answer || item?.answer || '').trim(),
       explanation: String(t?.explanation || item?.explanation || '').trim() || '원본 문항의 핵심 개념을 응용하여 풀이합니다.',
       source_file: materialId, source_type: '쌍둥이변형', twin_index: 1,
-      school_name: schoolName, semester, concept_tag: String(t?.concept_tag || item?.concept_tag || '').slice(0, 30) || null,
+      school_name: schoolName, exam_year: examYear, semester,
+      concept_tag: String(t?.concept_tag || item?.concept_tag || '').slice(0, 30) || null,
       avoid_tip: String(t?.avoid_tip || item?.avoid_tip || '').trim() || null,
     });
   }
