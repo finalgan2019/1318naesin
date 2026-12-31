@@ -85,14 +85,23 @@ async function loadCatalog() {
   try {
     const PAGE_SIZE = 1000;
     const prods = [];
+    const seenIds = new Set();
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data: batch, error } = await client
         .from('products')
         .select('*')
         .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
       if (error) throw error;
-      if (batch && batch.length > 0) prods.push(...batch);
+      if (batch && batch.length > 0) {
+        for (const r of batch) {
+          const rid = r && r.id != null ? String(r.id) : '';
+          if (rid && seenIds.has(rid)) continue;
+          if (rid) seenIds.add(rid);
+          prods.push(r);
+        }
+      }
       if (!batch || batch.length < PAGE_SIZE) break;
     }
 

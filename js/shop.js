@@ -36,6 +36,36 @@ const MID1_SCI_SERIES = [
     badgeLabel: '24편 세트 할인',
     unitRange: '5~7단원 전 범위(01~24편)',
     subtitle: '2022 개정 중1-2 과학 5~7단원 전 범위'
+  },
+  {
+    key: 'mid2_sem1',
+    setId: 'p_mid2_1_sci_all',
+    itemRe: /^p_mid2_1_sci_(0[1-9]|[12][0-9]|30)$/,
+    count: 30,
+    setPrice: 57600,
+    origSum: 72000,
+    saveAmt: 14400,
+    storagePrefix: 'mid2_sci_1',
+    label: '중2-1 과학 30편 전체 완결 세트',
+    shortLabel: '30편 전체 세트',
+    badgeLabel: '30편 세트 할인',
+    unitRange: '1~4단원 전 범위(01~30편)',
+    subtitle: '2022 개정 중2-1 과학 1~4단원 전 범위'
+  },
+  {
+    key: 'mid2_sem2',
+    setId: 'p_mid2_2_sci_all',
+    itemRe: /^p_mid2_2_sci_(0[1-9]|[12][0-9]|30)$/,
+    count: 30,
+    setPrice: 57600,
+    origSum: 72000,
+    saveAmt: 14400,
+    storagePrefix: 'mid2_sci_2',
+    label: '중2-2 과학 30편 전체 완결 세트',
+    shortLabel: '30편 전체 세트',
+    badgeLabel: '30편 세트 할인',
+    unitRange: '5~8단원 전 범위(01~30편)',
+    subtitle: '2022 개정 중2-2 과학 5~8단원 전 범위'
   }
 ];
 const MID1_SCI_SET_ID = 'p_mid1_sci_all';
@@ -268,7 +298,7 @@ function computeCartPricing(items) {
     }
   });
 
-  // 중1-1(27편 -> 51,800원) / 중1-2(24편 -> 46,000원) 과학 전편 장바구니 자동 20% 할인
+  // 중1-1(27편 -> 51,800원) / 중1-2(24편 -> 46,000원) / 중2-1·중2-2(30편 -> 57,600원) 과학 전편 장바구니 자동 20% 할인
   const sciSeriesApplied = [];
   let sci27SetApplied = false;
   let sci27Discount = 0;
@@ -445,7 +475,7 @@ function mkRenderBulkBar(pagePaidIds) {
           <span class="text-xs font-extrabold text-[#1A365D]">
             선택 <span class="text-[#0095C2]">${selected.length}</span>개 · 합계 ${pricing.finalTotal.toLocaleString()}원
           </span>
-          ${pricing.setDiscount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-black">5종 세트 -${pricing.setDiscount.toLocaleString()}원 적용</span>` : ''}
+          ${pricing.setDiscount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-black">${(pricing.sciSeriesApplied && pricing.sciSeriesApplied.length > 0) ? '세트 할인' : '5종 세트'} -${pricing.setDiscount.toLocaleString()}원 적용</span>` : ''}
         ` : `<span class="text-xs text-slate-400">PDF 옆 네모 칸을 체크해 한 번에 담거나 일괄구매하세요.</span>`}
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
@@ -491,7 +521,7 @@ function renderBulkActionFloatingBar() {
     <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
       <span class="px-2 py-0.5 rounded-full bg-[#00B0E1] text-white text-xs font-black">선택 ${selected.length}개</span>
       <span class="font-extrabold">합계 ${pricing.finalTotal.toLocaleString()}원</span>
-      ${pricing.setDiscount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/90 text-white text-[10px] font-black">${pricing.sci27SetApplied ? '세트 할인' : '5종 세트'} -${pricing.setDiscount.toLocaleString()}원 적용</span>` : ''}
+      ${pricing.setDiscount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/90 text-white text-[10px] font-black">${(pricing.sciSeriesApplied && pricing.sciSeriesApplied.length > 0) ? '세트 할인' : '5종 세트'} -${pricing.setDiscount.toLocaleString()}원 적용</span>` : ''}
     </div>
     <div class="flex items-center gap-1.5">
       <button type="button" onclick="clearBulkSelect()"

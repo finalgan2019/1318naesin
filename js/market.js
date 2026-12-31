@@ -394,17 +394,16 @@ function mkSort(list) {
   const out = [...list];
   if (s === 'popular') {
     out.sort((a, b) => {
-      // 중1-1 / 중1-2 과학 합본을 최상단에, 단품 01~27편 / 01~24편을 번호 오름차순으로 정렬
-      const aSciAll = a.id === 'p_mid1_sci_all' || a.id === 'p_mid1_2_sci_all';
-      const bSciAll = b.id === 'p_mid1_sci_all' || b.id === 'p_mid1_2_sci_all';
+      // 중1-1 / 중1-2 / 중2-1 / 중2-2 과학 합본을 최상단에, 단품 01~30편을 번호 오름차순으로 정렬
+      const sciAllRe = /^p_mid(?:1|1_2|2_1|2_2)_sci_all$/;
+      const aSciAll = sciAllRe.test(String(a.id || ''));
+      const bSciAll = sciAllRe.test(String(b.id || ''));
       if (aSciAll !== bSciAll) return aSciAll ? -1 : 1;
       if (aSciAll && bSciAll) return String(b.id).localeCompare(String(a.id));
-      const aSci1Ep = /^p_mid1_sci_\d{2}$/.test(String(a.id || ''));
-      const bSci1Ep = /^p_mid1_sci_\d{2}$/.test(String(b.id || ''));
-      if (aSci1Ep && bSci1Ep) return String(a.id).localeCompare(String(b.id));
-      const aSci2Ep = /^p_mid1_2_sci_\d{2}$/.test(String(a.id || ''));
-      const bSci2Ep = /^p_mid1_2_sci_\d{2}$/.test(String(b.id || ''));
-      if (aSci2Ep && bSci2Ep) return String(a.id).localeCompare(String(b.id));
+      const sciEpRe = /^(p_mid(?:1|1_2|2_1|2_2)_sci)_\d{2}$/;
+      const ma = String(a.id || '').match(sciEpRe);
+      const mb = String(b.id || '').match(sciEpRe);
+      if (ma && mb && ma[1] === mb[1]) return String(a.id).localeCompare(String(b.id));
 
       const dl = (Number(b.downloads) || 0) - (Number(a.downloads) || 0);
       if (dl !== 0) return dl;
@@ -426,6 +425,54 @@ function mkSort(list) {
 function mkRenderUnitSetBar(sortedList) {
   const list = Array.isArray(sortedList) ? sortedList : [];
   let extraBanner = '';
+  const hasMid2Sci2 = list.some(p => String(p.id || '').startsWith('p_mid2_2_sci_'));
+  if (hasMid2Sci2) {
+    extraBanner += `
+      <div class="mb-5 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#1A365D] via-[#004e7c] to-[#006aa8] text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">20% 세트 할인</span>
+            <span class="text-xs font-bold text-sky-200">2022 개정 중2-2 과학 5~8단원 전 범위</span>
+          </div>
+          <h3 class="text-base sm:text-lg font-black">📦 중2-2 과학 30편 전체 완결 세트 · 57,600원</h3>
+          <p class="text-xs text-slate-200">단품 각 2,400원 × 30편 = <span class="line-through opacity-80">72,000원</span> → <b class="text-amber-300">57,600원 (-14,400원 절약)</b> · 표지/목차 포함 고화질 완결 합본 PDF 제공</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onclick="navigateTo('product-detail', 'p_mid2_2_sci_all')"
+            class="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition whitespace-nowrap">
+            전체 합본 보기
+          </button>
+          <button type="button" onclick="addMid1SciSeriesSetToCart('mid2_sem2', false, event)"
+            class="px-4 py-2.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-black transition whitespace-nowrap shadow-xs">
+            전체 세트 담기
+          </button>
+        </div>
+      </div>`;
+  }
+  const hasMid2Sci1 = list.some(p => String(p.id || '').startsWith('p_mid2_1_sci_'));
+  if (hasMid2Sci1) {
+    extraBanner += `
+      <div class="mb-5 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#1A365D] via-[#0F4C5C] to-teal-700 text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">20% 세트 할인</span>
+            <span class="text-xs font-bold text-teal-200">2022 개정 중2-1 과학 1~4단원 전 범위</span>
+          </div>
+          <h3 class="text-base sm:text-lg font-black">📦 중2-1 과학 30편 전체 완결 세트 · 57,600원</h3>
+          <p class="text-xs text-slate-200">단품 각 2,400원 × 30편 = <span class="line-through opacity-80">72,000원</span> → <b class="text-amber-300">57,600원 (-14,400원 절약)</b> · 표지/목차 포함 고화질 완결 합본 PDF 제공</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onclick="navigateTo('product-detail', 'p_mid2_1_sci_all')"
+            class="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition whitespace-nowrap">
+            전체 합본 보기
+          </button>
+          <button type="button" onclick="addMid1SciSeriesSetToCart('mid2_sem1', false, event)"
+            class="px-4 py-2.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-black transition whitespace-nowrap shadow-xs">
+            전체 세트 담기
+          </button>
+        </div>
+      </div>`;
+  }
   const hasMid1Sci2 = list.some(p => String(p.id || '').startsWith('p_mid1_2_sci_'));
   if (hasMid1Sci2) {
     extraBanner += `
