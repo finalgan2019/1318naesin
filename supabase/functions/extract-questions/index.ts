@@ -9,7 +9,7 @@ const POLICE_ACADEMY_EXCLUDED_MESSAGE = '사관학교·경찰대학 자료는 �
 
 function isPoliceOrAcademyProduct(product: Record<string, unknown>): boolean {
   const hay = `${product.id || ''} ${product.subject || ''} ${product.category || ''} ${product.ebs_part || ''} ${product.ebsPart || ''} ${product.title || ''}`;
-  return /사관학교|경찰대|^p_pol_|\sp_pol_/i.test(hay);
+  return /사관학교|경찰대|^p_pol_|\sp_pol_|^p_acad_|\sp_acad_/i.test(hay);
 }
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const MAX_PDF_BYTES = 20 * 1024 * 1024;

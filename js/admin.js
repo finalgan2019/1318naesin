@@ -184,7 +184,7 @@ const ADMIN_EXCLUDED_EXTRACT_MSG = '사관학교·경찰대학 자료는 원본 
 function adminIsPoliceOrAcademyProduct(p) {
   if (!p) return false;
   const hay = `${p.id || ''} ${p.subject || ''} ${p.category || ''} ${p.ebsPart || ''} ${p.ebs_part || ''} ${p.title || ''}`;
-  return /사관학교|경찰대|^p_pol_|\sp_pol_/i.test(hay);
+  return /사관학교|경찰대|^p_pol_|\sp_pol_|^p_acad_|\sp_acad_/i.test(hay);
 }
 
 function adminGetExtractApiUrl() {

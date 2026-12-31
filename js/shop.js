@@ -66,6 +66,51 @@ const MID1_SCI_SERIES = [
     badgeLabel: '30편 세트 할인',
     unitRange: '5~8단원 전 범위(01~30편)',
     subtitle: '2022 개정 중2-2 과학 5~8단원 전 범위'
+  },
+  {
+    key: 'pol_kor_100',
+    setId: 'p_pol_kor_all',
+    itemRe: /^p_pol_kor_(00[1-9]|0[1-9]\d|100)$/,
+    count: 100,
+    setPrice: 192000,
+    origSum: 240000,
+    saveAmt: 48000,
+    storagePrefix: 'police_kor_2028',
+    label: '2028 경찰대학 국어 100회 전체 완결 세트',
+    shortLabel: '100회 전체 세트',
+    badgeLabel: '100회 세트 할인',
+    unitRange: '실전 모의고사 1~100회 전 범위',
+    subtitle: '2028 경찰대학 국어 실전 모의고사 100선 & 초정밀 해설'
+  },
+  {
+    key: 'pol_eng_100',
+    setId: 'p_pol_eng_all',
+    itemRe: /^p_pol_eng_(00[1-9]|0[1-9]\d|100)$/,
+    count: 100,
+    setPrice: 192000,
+    origSum: 240000,
+    saveAmt: 48000,
+    storagePrefix: 'police_eng_2028',
+    label: '2028 경찰대학 영어 100회 전체 완결 세트',
+    shortLabel: '100회 전체 세트',
+    badgeLabel: '100회 세트 할인',
+    unitRange: '실전 모의고사 1~100회 전 범위',
+    subtitle: '2028 경찰대학 영어 실전 모의고사 100선 & 초정밀 해설'
+  },
+  {
+    key: 'acad_kor_100',
+    setId: 'p_acad_kor_all',
+    itemRe: /^p_acad_kor_(00[1-9]|0[1-9]\d|100)$/,
+    count: 100,
+    setPrice: 192000,
+    origSum: 240000,
+    saveAmt: 48000,
+    storagePrefix: 'academy_kor_2028',
+    label: '2028 사관학교 국어 100회 전체 완결 세트',
+    shortLabel: '100회 전체 세트',
+    badgeLabel: '100회 세트 할인',
+    unitRange: '실전 모의고사 1~100회 전 범위',
+    subtitle: '2028 사관학교 국어 실전 모의고사 100선 & 초정밀 해설'
   }
 ];
 const MID1_SCI_SET_ID = 'p_mid1_sci_all';
@@ -160,7 +205,7 @@ async function loadUnlockedProductViewer(productId) {
     const itemSeries = getMid1SciSeriesByItem(productId);
     const setSeries = getMid1SciSeriesBySet(productId);
     const anySeries = itemSeries || setSeries;
-    if (isAdmin && itemSeries) {
+    if (isAdmin && itemSeries && String(itemSeries.storagePrefix || '').startsWith('mid')) {
       const htmlPath = `${itemSeries.storagePrefix}/${productId}_full.html`;
       const { data: signedHtml, error: shErr } = await client.storage
         .from('materials')

@@ -394,16 +394,19 @@ function mkSort(list) {
   const out = [...list];
   if (s === 'popular') {
     out.sort((a, b) => {
-      // 중1-1 / 중1-2 / 중2-1 / 중2-2 과학 합본을 최상단에, 단품 01~30편을 번호 오름차순으로 정렬
-      const sciAllRe = /^p_mid(?:1|1_2|2_1|2_2)_sci_all$/;
+      // 중1·중2 과학 / 경찰대학 국어·영어 / 사관학교 국어 합본 최상단, 동일 시리즈 단품 번호 오름차순 정렬
+      const sciAllRe = /^p_(?:mid(?:1|1_2|2_1|2_2)_sci|pol_kor|pol_eng|acad_kor)_all$/;
       const aSciAll = sciAllRe.test(String(a.id || ''));
       const bSciAll = sciAllRe.test(String(b.id || ''));
       if (aSciAll !== bSciAll) return aSciAll ? -1 : 1;
-      if (aSciAll && bSciAll) return String(b.id).localeCompare(String(a.id));
-      const sciEpRe = /^(p_mid(?:1|1_2|2_1|2_2)_sci)_\d{2}$/;
+      if (aSciAll && bSciAll) return String(a.id).localeCompare(String(b.id));
+      const sciEpRe = /^(p_(?:mid(?:1|1_2|2_1|2_2)_sci|pol_kor|pol_eng|acad_kor))_\d{2,3}$/;
       const ma = String(a.id || '').match(sciEpRe);
       const mb = String(b.id || '').match(sciEpRe);
-      if (ma && mb && ma[1] === mb[1]) return String(a.id).localeCompare(String(b.id));
+      if (ma && mb) {
+        if (ma[1] !== mb[1]) return ma[1].localeCompare(mb[1]);
+        return String(a.id).localeCompare(String(b.id));
+      }
 
       const dl = (Number(b.downloads) || 0) - (Number(a.downloads) || 0);
       if (dl !== 0) return dl;
@@ -425,6 +428,78 @@ function mkSort(list) {
 function mkRenderUnitSetBar(sortedList) {
   const list = Array.isArray(sortedList) ? sortedList : [];
   let extraBanner = '';
+  const hasPolKor = list.some(p => String(p.id || '').startsWith('p_pol_kor_'));
+  if (hasPolKor) {
+    extraBanner += `
+      <div class="mb-5 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#13294B] via-[#1A365D] to-[#234876] text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">20% 세트 할인</span>
+            <span class="text-xs font-bold text-amber-200">2028학년도 경찰대학 제1차 시험 국어 전 범위</span>
+          </div>
+          <h3 class="text-base sm:text-lg font-black">📦 경찰대학 국어 100회 전체 완결 세트 · 192,000원</h3>
+          <p class="text-xs text-slate-200">단품 각 2,400원 × 100회 = <span class="line-through opacity-80">240,000원</span> → <b class="text-amber-300">192,000원 (-48,000원 절약)</b> · 표지·목차·초정밀 해설 완결 합본 PDF(1,558쪽)</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onclick="navigateTo('product-detail', 'p_pol_kor_all')"
+            class="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition whitespace-nowrap">
+            전체 합본 보기
+          </button>
+          <button type="button" onclick="addMid1SciSeriesSetToCart('pol_kor_100', false, event)"
+            class="px-4 py-2.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-black transition whitespace-nowrap shadow-xs">
+            전체 세트 담기
+          </button>
+        </div>
+      </div>`;
+  }
+  const hasPolEng = list.some(p => String(p.id || '').startsWith('p_pol_eng_'));
+  if (hasPolEng) {
+    extraBanner += `
+      <div class="mb-5 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#0F3D56] via-[#005B82] to-[#007CA1] text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">20% 세트 할인</span>
+            <span class="text-xs font-bold text-sky-200">2028학년도 경찰대학 제1차 시험 영어 전 범위</span>
+          </div>
+          <h3 class="text-base sm:text-lg font-black">📦 경찰대학 영어 100회 전체 완결 세트 · 192,000원</h3>
+          <p class="text-xs text-slate-200">단품 각 2,400원 × 100회 = <span class="line-through opacity-80">240,000원</span> → <b class="text-amber-300">192,000원 (-48,000원 절약)</b> · 표지·목차·전문 해석 완결 합본 PDF(1,910쪽)</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onclick="navigateTo('product-detail', 'p_pol_eng_all')"
+            class="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition whitespace-nowrap">
+            전체 합본 보기
+          </button>
+          <button type="button" onclick="addMid1SciSeriesSetToCart('pol_eng_100', false, event)"
+            class="px-4 py-2.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-black transition whitespace-nowrap shadow-xs">
+            전체 세트 담기
+          </button>
+        </div>
+      </div>`;
+  }
+  const hasAcadKor = list.some(p => String(p.id || '').startsWith('p_acad_kor_'));
+  if (hasAcadKor) {
+    extraBanner += `
+      <div class="mb-5 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#1A365D] via-[#0F4C5C] to-[#0D9488] text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">20% 세트 할인</span>
+            <span class="text-xs font-bold text-teal-200">2028학년도 사관학교 제1차 선발시험 국어 전 범위</span>
+          </div>
+          <h3 class="text-base sm:text-lg font-black">📦 사관학교 국어 100회 전체 완결 세트 · 192,000원</h3>
+          <p class="text-xs text-slate-200">단품 각 2,400원 × 100회 = <span class="line-through opacity-80">240,000원</span> → <b class="text-amber-300">192,000원 (-48,000원 절약)</b> · 표지·목차·초정밀 해설 완결 합본 PDF(1,121쪽)</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onclick="navigateTo('product-detail', 'p_acad_kor_all')"
+            class="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition whitespace-nowrap">
+            전체 합본 보기
+          </button>
+          <button type="button" onclick="addMid1SciSeriesSetToCart('acad_kor_100', false, event)"
+            class="px-4 py-2.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-black transition whitespace-nowrap shadow-xs">
+            전체 세트 담기
+          </button>
+        </div>
+      </div>`;
+  }
   const hasMid2Sci2 = list.some(p => String(p.id || '').startsWith('p_mid2_2_sci_'));
   if (hasMid2Sci2) {
     extraBanner += `
