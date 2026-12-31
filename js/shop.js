@@ -6,7 +6,138 @@
 const CART_STORAGE_KEY = 'cart_ids_v1';
 const UNIT_SET_PRICE = 9000;
 const UNIT_SET_ID_RE = /^(p_(?:v?mid\d+_(?:no|jh|pym|phs)_\d+_\d+|sci\d+_\d{2}))(?:_s([1-4]))?$/;
+const MID1_SCI_SET_ID = 'p_mid1_sci_all';
+const MID1_SCI_SET_PRICE = 51800;
+const MID1_SCI_ITEM_RE = /^p_mid1_sci_(0[1-9]|1[0-9]|2[0-7])$/;
 let cartRestored = false;
+
+function isMid1SciItem(id) {
+  return MID1_SCI_ITEM_RE.test(String(id || ''));
+}
+
+function hasPurchasedProduct(productId) {
+  const pid = String(productId || '');
+  const list = (typeof appState !== 'undefined' && Array.isArray(appState.purchasedProducts))
+    ? appState.purchasedProducts
+    : [];
+  if (list.includes(pid)) return true;
+  if (isMid1SciItem(pid) && list.includes(MID1_SCI_SET_ID)) return true;
+  return false;
+}
+
+function addMid1SciFullSetToCart(buyImmediately = false, event = null) {
+  if (event && event.stopPropagation) event.stopPropagation();
+  const fullSet = (typeof MOCK_PRODUCTS !== 'undefined')
+    ? MOCK_PRODUCTS.find(p => p.id === MID1_SCI_SET_ID)
+    : null;
+  if (!fullSet) {
+    if (typeof showToast === 'function') showToast('중1-1 과학 27편 전체 완결 합본 상품이 아직 준비되지 않았습니다.', 'info');
+    return;
+  }
+  const hasPartials = appState.cart.some(c => isMid1SciItem(c.id));
+  const exists = appState.cart.find(c => c.id === MID1_SCI_SET_ID);
+  if (!exists) {
+    appState.cart.push({ ...fullSet, qty: 1 });
+  }
+  updateCartBadge();
+  if (typeof renderCartDrawer === 'function') renderCartDrawer();
+  if (typeof showToast === 'function') {
+    if (exists) {
+      showToast('이미 27편 전체 완결 합본이 장바구니에 담겨 있습니다.', 'info');
+    } else if (hasPartials) {
+      showToast('27편 전체 합본(20% 할인 51,800원)을 담았습니다. 중복 단품은 장바구니에서 정리해주세요.', 'success');
+    } else {
+      showToast('중1-1 과학 27편 완결 합본 (20% 할인 51,800원)이 장바구니에 담겼습니다.', 'success');
+    }
+  }
+  if (buyImmediately && typeof toggleCartDrawer === 'function') {
+    toggleCartDrawer(true);
+  }
+}
+
+async function loadUnlockedProductViewer(productId) {
+  const host = document.getElementById('unlockedViewerHost');
+  const btn = document.getElementById('btnLoadUnlocked');
+  const client = authState && authState.client;
+  if (!client || !authState.user) {
+    if (typeof showToast === 'function') showToast('로그인이 필요합니다.', 'info');
+    return;
+  }
+  if (!host) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '불러오는 중...';
+  }
+  host.classList.remove('hidden');
+  host.innerHTML = '<div class="py-12 text-center text-sm font-bold text-slate-500">전체 본문/PDF를 안전하게 불러오는 중입니다...</div>';
+
+  try {
+    // 관리자 + 단품 HTML 전체본이 있는 경우 우선 HTML 전체본 열람
+    const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
+    if (isAdmin && isMid1SciItem(productId)) {
+      const htmlPath = `mid1_sci_1/${productId}_full.html`;
+      const { data: signedHtml, error: shErr } = await client.storage
+        .from('materials')
+        .createSignedUrl(htmlPath, 120);
+      if (!shErr && signedHtml && signedHtml.signedUrl) {
+        const res = await fetch(signedHtml.signedUrl);
+        if (res.ok) {
+          const fullHtml = await res.text();
+          host.innerHTML = `<iframe id="unlockedHtmlIframe" sandbox="allow-scripts allow-same-origin" class="w-full bg-white border-0" style="height:820px;"></iframe>`;
+          const ifr = document.getElementById('unlockedHtmlIframe');
+          if (ifr) ifr.srcdoc = fullHtml;
+          if (btn) {
+            btn.textContent = '전체 열람 중';
+            btn.disabled = true;
+          }
+          return;
+        }
+      }
+    }
+
+    // 구매자(및 합본 PDF)는 get_download_path -> signed PDF Blob 뷰어
+    let filePath = null;
+    if (isMid1SciItem(productId) && !appState.purchasedProducts.includes(productId) && appState.purchasedProducts.includes(MID1_SCI_SET_ID)) {
+      const { data, error } = await client.rpc('get_download_path', { p_product_id: MID1_SCI_SET_ID });
+      if (!error) {
+        const row = Array.isArray(data) ? data[0] : data;
+        filePath = row && row.file_path ? row.file_path : null;
+      }
+    }
+    if (!filePath) {
+      const { data, error } = await client.rpc('get_download_path', { p_product_id: productId });
+      if (error) throw new Error(error.message);
+      const row = Array.isArray(data) ? data[0] : data;
+      filePath = row && row.file_path ? row.file_path : null;
+    }
+    if (!filePath && isAdmin && (isMid1SciItem(productId) || productId === MID1_SCI_SET_ID)) {
+      filePath = `mid1_sci_1/${productId}.pdf`;
+    }
+    if (!filePath) throw new Error('구매 내역 또는 등록된 파일이 없습니다.');
+
+    const { data: signed, error: sErr } = await client.storage
+      .from('materials')
+      .createSignedUrl(filePath, 120);
+    if (sErr) throw new Error(sErr.message);
+
+    const res = await fetch(signed.signedUrl);
+    if (!res.ok) throw new Error('파일 요청 실패 (' + res.status + ')');
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    host.innerHTML = `<iframe src="${blobUrl}" title="전체 PDF 뷰어" class="w-full bg-slate-100 border-0" style="height:820px;"></iframe>`;
+    if (btn) {
+      btn.textContent = '전체 열람 중';
+      btn.disabled = true;
+    }
+  } catch (e) {
+    console.error('전체 열람 로드 실패:', e && e.message ? e.message : e);
+    host.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 font-bold">전체 열람을 불러오지 못했습니다: ${e && e.message ? e.message : e}</div>`;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '전체 본문 열람하기';
+    }
+  }
+}
 
 function getUnitSetBaseId(id) {
   const m = String(id || '').match(UNIT_SET_ID_RE);
@@ -76,6 +207,25 @@ function computeCartPricing(items) {
     }
   });
 
+  // 중1-1 과학 27편 전체 장바구니 자동 20% 할인 (합계 64,800원 -> 51,800원)
+  const sci27Items = list.filter(it => isMid1SciItem(it.id));
+  const uniqueSci27 = new Set(sci27Items.map(it => it.id));
+  let sci27SetApplied = false;
+  let sci27Discount = 0;
+  if (uniqueSci27.size === 27) {
+    const sum27 = sci27Items.reduce((acc, it) => acc + (Number(it.price) || 0), 0);
+    sci27Discount = Math.max(0, sum27 - MID1_SCI_SET_PRICE);
+    if (sci27Discount > 0) {
+      sci27SetApplied = true;
+      setDiscount += sci27Discount;
+      const each = Math.floor(MID1_SCI_SET_PRICE / 27);
+      const rem = MID1_SCI_SET_PRICE - each * 27;
+      sci27Items.forEach((it, idx) => {
+        itemPrices[it.id] = each + (idx === 0 ? rem : 0);
+      });
+    }
+  }
+
   const finalTotal = rawPrice - setDiscount;
   return {
     rawOriginal,
@@ -83,6 +233,8 @@ function computeCartPricing(items) {
     setCount,
     setDiscount,
     setBaseIds,
+    sci27SetApplied,
+    sci27Discount,
     finalTotal,
     itemPrices
   };
@@ -264,7 +416,7 @@ function renderBulkActionFloatingBar() {
     <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
       <span class="px-2 py-0.5 rounded-full bg-[#00B0E1] text-white text-xs font-black">선택 ${selected.length}개</span>
       <span class="font-extrabold">합계 ${pricing.finalTotal.toLocaleString()}원</span>
-      ${pricing.setDiscount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/90 text-white text-[10px] font-black">5종 세트 -${pricing.setDiscount.toLocaleString()}원 적용</span>` : ''}
+      ${pricing.setDiscount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/90 text-white text-[10px] font-black">${pricing.sci27SetApplied ? '세트 할인' : '5종 세트'} -${pricing.setDiscount.toLocaleString()}원 적용</span>` : ''}
     </div>
     <div class="flex items-center gap-1.5">
       <button type="button" onclick="clearBulkSelect()"
@@ -430,7 +582,11 @@ async function downloadPurchased(productId) {
     return;
   }
   try {
-    const { data, error } = await client.rpc('get_download_path', { p_product_id: productId });
+    let targetId = productId;
+    if (isMid1SciItem(productId) && !appState.purchasedProducts.includes(productId) && appState.purchasedProducts.includes(MID1_SCI_SET_ID)) {
+      targetId = MID1_SCI_SET_ID;
+    }
+    const { data, error } = await client.rpc('get_download_path', { p_product_id: targetId });
     if (error) throw new Error(error.message);
     const row = Array.isArray(data) ? data[0] : data;
     if (!row || !row.file_path) {

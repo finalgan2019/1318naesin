@@ -46,7 +46,8 @@ function mapProductRow(r) {
     tableOfContents: Array.isArray(r.table_of_contents) ? r.table_of_contents : [],
     samplePreview: samples.length
       ? samples
-      : [{ page: 1, title: '미리보기 준비 중', text: '이 자료의 미리보기는 준비 중입니다.' }]
+      : [{ page: 1, title: '미리보기 준비 중', text: '이 자료의 미리보기는 준비 중입니다.' }],
+    webPreviewUrl: (samples.find(s => s && s.webPreviewUrl) || {}).webPreviewUrl || ''
   };
 }
 

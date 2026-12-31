@@ -12,6 +12,7 @@ const appState = {
   selectedSubjectTab: '국어', // '영어' | '국어' | '수학' | '과학' | '사회'
   detailActiveTab: 'intro', // 'intro' | 'reviews' | 'copyright'
   previewCurrentPage: 1,
+  detailPreviewMode: 'web', // 'web' | 'pdf'
   
   // Market filters
   filters: {
@@ -89,6 +90,7 @@ function navigateTo(page, param = null, skipPush = false) {
   if (page === 'product-detail' && param) {
     appState.selectedProductId = param;
     appState.previewCurrentPage = 1;
+    appState.detailPreviewMode = 'web';
     appState.detailActiveTab = 'intro';
   }
 
@@ -156,8 +158,9 @@ function renderApp() {
       container.innerHTML = renderHomePage();
   }
 
-  // Lucide 아이콘 갱신 + 하단 일괄구매 플로팅 바 동기화
+  // Lucide 아이콘 갱신 + 하단 일괄구매 플로팅 바 동기화 + 웹 미리보기 iframe 로드
   if (typeof renderBulkActionFloatingBar === 'function') renderBulkActionFloatingBar();
+  if (appState.currentPage === 'product-detail') loadWebPreviewIframe();
   setTimeout(() => {
     lucide.createIcons();
   }, 10);
@@ -1508,36 +1511,129 @@ function renderProductDetailPage() {
     : 0;
 
   const samplePageData = prod.samplePreview.find(s => s.page === appState.previewCurrentPage) || prod.samplePreview[appState.previewCurrentPage - 1] || prod.samplePreview[0];
+  const hasWebPreview = !!prod.webPreviewUrl;
+  const activePreviewMode = hasWebPreview ? (appState.detailPreviewMode || 'web') : 'pdf';
+  const isMid1SciSingle = typeof isMid1SciItem === 'function' && isMid1SciItem(prod.id);
+  const isUnlocked = (typeof hasPurchasedProduct === 'function' && hasPurchasedProduct(prod.id)) || (typeof isAdminUser === 'function' && isAdminUser());
 
-  return `
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      
-      <!-- Breadcrumb -->
-      <div class="flex items-center gap-2 text-xs text-slate-400 mb-6">
-        <button onclick="navigateTo('home')" class="hover:text-slate-700">홈</button>
-        <span>/</span>
-        <button onclick="navigateTo('market')" class="hover:text-slate-700">자료 마켓</button>
-        <span>/</span>
-        <span class="text-slate-800 font-semibold truncate max-w-sm">${prod.title}</span>
+  const webViewerHtml = `
+    <div class="bg-white rounded-2xl border border-slate-300 shadow-lg overflow-hidden flex flex-col">
+      <!-- Viewer Toolbar -->
+      <div class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="px-2 py-0.5 rounded bg-teal-500 font-bold text-[11px] text-white shrink-0">웹 미리보기</span>
+          <span class="text-slate-300 font-medium truncate max-w-[200px] sm:max-w-xs">${prod.title}</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="setDetailPreviewMode('web')"
+            class="px-2.5 py-1 rounded text-xs font-bold transition bg-teal-500 text-white">
+            웹 본문 미리보기
+          </button>
+          <button type="button" onclick="setDetailPreviewMode('pdf')"
+            class="px-2.5 py-1 rounded text-xs font-bold transition bg-slate-800 text-slate-300 hover:text-white">
+            PDF 1~2쪽 샘플
+          </button>
+        </div>
       </div>
 
-      <!-- TOP SECTION: Viewer Frame (Left) + Purchase Info (Right) -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-12">
-        
-        <!-- LEFT: PDF 1~2 PAGE SAMPLE PREVIEW VIEWER -->
-        <div class="lg:col-span-7">
+      ${isUnlocked ? `
+        <div class="bg-emerald-50 border-b border-emerald-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-emerald-800 font-extrabold">
+            <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i>
+            <span>구매 완료 · 전체 본문 열람 및 고화질 PDF 다운로드가 열렸습니다</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" id="btnLoadUnlocked" onclick="loadUnlockedProductViewer('${prod.id}')"
+              class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition">
+              전체 본문 열람하기
+            </button>
+            <button type="button" onclick="downloadMaterialFile('${prod.id}', '${prod.format}')"
+              class="px-3 py-1.5 rounded-lg bg-[#1A365D] hover:bg-slate-800 text-white font-bold transition">
+              고화질 PDF 다운로드 (${prod.pages}p)
+            </button>
+          </div>
+        </div>
+        <div id="unlockedViewerHost" class="hidden border-b border-slate-200 bg-slate-50"></div>
+      ` : ''}
+
+      <!-- Live Web Preview Iframe (~2 pages) -->
+      <div class="relative bg-white overflow-hidden">
+        <div id="webPreviewLoader" class="py-20 text-center text-sm font-bold text-slate-400">
+          <span class="inline-block w-5 h-5 border-2 border-teal-500 border-t-transparent rounded-full animate-spin align-middle mr-2"></span>
+          웹 본문 미리보기를 불러오는 중...
+        </div>
+        <iframe
+          id="webPreviewIframe"
+          data-preview-url="${prod.webPreviewUrl}"
+          sandbox="allow-scripts allow-same-origin"
+          title="${prod.title} 웹 본문 미리보기"
+          class="w-full border-0 bg-white block"
+          style="height:0px; max-height:820px; transition:height 0.2s ease;"
+        ></iframe>
+
+        ${!isUnlocked ? `
+          <!-- Paywall Gradient Fade + Lock Card -->
+          <div class="relative -mt-28 pt-28 pb-8 px-5 sm:px-8 bg-gradient-to-t from-white via-white/95 to-transparent flex flex-col items-center text-center">
+            <div class="w-full max-w-md rounded-2xl border-2 border-[#1A365D]/15 bg-white/95 shadow-xl p-6 space-y-3.5">
+              <div class="w-11 h-11 mx-auto rounded-full bg-[#1A365D] text-amber-300 flex items-center justify-center shadow-md">
+                <i data-lucide="lock" class="w-5 h-5"></i>
+              </div>
+              <h3 class="text-base sm:text-lg font-black text-slate-900">무료 미리보기(약 2쪽 분량)가 여기까지입니다</h3>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                이어지는 핵심 개념·그림 도식·확인 OX·서술형 모범답안과 고화질 PDF(${prod.pages}쪽)는 구매 후 전체 열람 및 다운로드가 가능합니다.
+              </p>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" onclick="addToCart('${prod.id}')"
+                  class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-extrabold transition">
+                  장바구니 (${prod.price.toLocaleString()}원)
+                </button>
+                <button type="button" onclick="buyNow('${prod.id}')"
+                  class="py-2.5 px-3 rounded-xl bg-[#1A365D] hover:bg-[#132a4a] text-white text-xs font-extrabold transition shadow-sm">
+                  바로 구매하기
+                </button>
+              </div>
+              ${isMid1SciSingle ? `
+                <button type="button" onclick="addMid1SciFullSetToCart(true, event)"
+                  class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-700 hover:to-sky-700 text-white text-xs font-black transition shadow-sm">
+                  📦 27편 전체 세트 20% 할인 (51,800원) 바로 구매
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- Viewer Bottom Notice -->
+      <div class="bg-slate-50 border-t border-slate-200 px-4 py-2.5 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+        <span class="flex items-center gap-1.5">
+          <i data-lucide="${isUnlocked ? 'unlock' : 'lock'}" class="w-3.5 h-3.5 ${isUnlocked ? 'text-emerald-600' : 'text-slate-400'}"></i>
+          ${isUnlocked ? `전체 ${prod.pages}쪽 열람 및 고화질 PDF 다운로드 가능` : `전체 ${prod.pages}페이지 중 약 2쪽 분량만 무료 공개됩니다.`}
+        </span>
+        <button type="button" onclick="setDetailPreviewMode('pdf')" class="text-teal-600 font-bold hover:underline">
+          PDF 1~2쪽 샘플 이미지 보기 &rarr;
+        </button>
+      </div>
+    </div>`;
+
+  const pdfViewerHtml = `
           <div class="bg-white rounded-2xl border border-slate-300 shadow-lg overflow-hidden flex flex-col h-full">
             
             <!-- Viewer Toolbar -->
-            <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between text-xs">
-              <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-teal-500 font-bold text-[11px] text-white">미리보기</span>
+            <div class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-2 py-0.5 rounded bg-teal-500 font-bold text-[11px] text-white shrink-0">미리보기</span>
                 <span class="text-slate-300 font-medium truncate max-w-xs">${prod.title}</span>
               </div>
               
               <!-- Page Controls -->
-              <div class="flex items-center gap-2">
-                <span class="text-slate-400 text-[11px]">샘플 페이지:</span>
+              <div class="flex items-center gap-2 shrink-0">
+                ${hasWebPreview ? `
+                  <button type="button" onclick="setDetailPreviewMode('web')"
+                    class="px-2.5 py-1 rounded text-xs font-bold transition bg-slate-800 text-slate-300 hover:text-white">
+                    웹 본문
+                  </button>
+                ` : ''}
+                <span class="text-slate-400 text-[11px]">샘플:</span>
                 <button 
                   onclick="setPreviewPage(1)" 
                   class="px-2.5 py-1 rounded text-xs font-bold transition ${appState.previewCurrentPage === 1 ? 'bg-teal-500 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}"
@@ -1550,7 +1646,7 @@ function renderProductDetailPage() {
                 >
                   2 p
                 </button>
-                <button onclick="openFullPreviewModal('${prod.id}')" title="전체화면 크게보기" class="ml-2 p-1 text-slate-400 hover:text-white">
+                <button onclick="openFullPreviewModal('${prod.id}')" title="전체화면 크게보기" class="ml-1 p-1 text-slate-400 hover:text-white">
                   <i data-lucide="maximize-2" class="w-4 h-4"></i>
                 </button>
               </div>
@@ -1602,7 +1698,26 @@ function renderProductDetailPage() {
               </button>
             </div>
 
-          </div>
+          </div>`;
+
+  return `
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      
+      <!-- Breadcrumb -->
+      <div class="flex items-center gap-2 text-xs text-slate-400 mb-6">
+        <button onclick="navigateTo('home')" class="hover:text-slate-700">홈</button>
+        <span>/</span>
+        <button onclick="navigateTo('market')" class="hover:text-slate-700">자료 마켓</button>
+        <span>/</span>
+        <span class="text-slate-800 font-semibold truncate max-w-sm">${prod.title}</span>
+      </div>
+
+      <!-- TOP SECTION: Viewer Frame (Left) + Purchase Info (Right) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-12">
+        
+        <!-- LEFT: WEB PREVIEW / PDF SAMPLE VIEWER -->
+        <div class="lg:col-span-7">
+          ${activePreviewMode === 'web' ? webViewerHtml : pdfViewerHtml}
         </div>
 
         <!-- RIGHT: PRODUCT PURCHASE INFO -->
@@ -1684,6 +1799,21 @@ function renderProductDetailPage() {
                   무료 기출 PDF 바로 다운로드 (${prod.pages}p)
                 </button>
               </div>
+            ` : isUnlocked ? `
+              <div class="pt-2 space-y-2">
+                <button onclick="downloadMaterialFile('${prod.id}', '${prod.format}')" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl transition text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/15">
+                  <i data-lucide="download" class="w-4 h-4"></i>
+                  고화질 PDF 바로 다운로드 (${prod.pages}p)
+                </button>
+                <div class="grid grid-cols-2 gap-2">
+                  <button onclick="addToCart('${prod.id}')" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition text-xs border border-slate-200">
+                    장바구니 담기
+                  </button>
+                  <button onclick="navigateTo('library')" class="w-full py-2.5 bg-[#1A365D] hover:bg-[#132a4a] text-white font-bold rounded-xl transition text-xs">
+                    내 보관함 보기
+                  </button>
+                </div>
+              </div>
             ` : `
               <div class="grid grid-cols-2 gap-3 pt-2">
                 <button onclick="addToCart('${prod.id}')" class="w-full py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl transition text-sm flex items-center justify-center gap-1.5 border border-slate-200">
@@ -1696,6 +1826,34 @@ function renderProductDetailPage() {
                 </button>
               </div>
             `}
+
+            ${isMid1SciSingle ? `
+              <div class="mt-3 p-4 rounded-2xl bg-gradient-to-br from-[#1A365D] via-[#0F4C5C] to-teal-700 text-white space-y-3 shadow-md">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="inline-block px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black mb-1">20% 세트 특가</span>
+                    <h3 class="text-sm font-black">📦 중1-1 과학 27편 전체 완결 세트</h3>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="text-[11px] text-slate-300 line-through">단품 27편 64,800원</div>
+                    <div class="text-base font-black text-amber-300">51,800원 <span class="text-[11px] text-teal-200 font-bold">(-13,000원)</span></div>
+                  </div>
+                </div>
+                <p class="text-[11px] text-slate-200 leading-relaxed">
+                  1~4단원 전 범위(01~27편) 고화질 완결 합본 PDF + 전체 목차 + 27편 단품 열람 권한을 한 번에 소장하세요.
+                </p>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" onclick="navigateTo('product-detail', 'p_mid1_sci_all')"
+                    class="w-full py-2.5 bg-white/15 hover:bg-white/25 text-white border border-white/25 font-extrabold rounded-xl transition text-xs">
+                    전체 합본 보기
+                  </button>
+                  <button type="button" onclick="addMid1SciFullSetToCart(true, event)"
+                    class="w-full py-2.5 bg-teal-400 hover:bg-teal-300 text-slate-950 font-black rounded-xl transition text-xs shadow-sm">
+                    전체 세트 바로 구매
+                  </button>
+                </div>
+              </div>
+            ` : ''}
 
             ${(() => {
               const setBase = typeof getUnitSetBaseId === 'function' ? getUnitSetBaseId(prod.id) : null;
@@ -1946,6 +2104,50 @@ function renderDetailTabContent(prod, reviews) {
 function setPreviewPage(p) {
   appState.previewCurrentPage = p;
   renderApp();
+}
+
+function setDetailPreviewMode(mode) {
+  appState.detailPreviewMode = mode === 'pdf' ? 'pdf' : 'web';
+  renderApp();
+}
+
+function loadWebPreviewIframe() {
+  const ifr = document.getElementById('webPreviewIframe');
+  if (!ifr) return;
+  const url = ifr.getAttribute('data-preview-url');
+  const loader = document.getElementById('webPreviewLoader');
+  if (!url) {
+    if (loader) loader.classList.add('hidden');
+    return;
+  }
+  fetch(url)
+    .then(r => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    })
+    .then(html => {
+      const cur = document.getElementById('webPreviewIframe');
+      if (!cur || cur.getAttribute('data-preview-url') !== url) return;
+      cur.onload = () => {
+        try {
+          const doc = cur.contentWindow && cur.contentWindow.document;
+          const h = doc ? Math.max(doc.body.scrollHeight || 0, doc.documentElement.scrollHeight || 0) : 720;
+          cur.style.height = Math.min(820, Math.max(460, h + 24)) + 'px';
+        } catch (e) {
+          cur.style.height = '760px';
+        }
+        const ld = document.getElementById('webPreviewLoader');
+        if (ld) ld.classList.add('hidden');
+      };
+      cur.srcdoc = html;
+    })
+    .catch(err => {
+      console.error('웹 미리보기 로드 실패:', err && err.message ? err.message : err);
+      const ld = document.getElementById('webPreviewLoader');
+      if (ld) {
+        ld.innerHTML = '웹 미리보기를 불러오지 못했습니다. <button type="button" onclick="setDetailPreviewMode(\'pdf\')" class="ml-1 text-teal-600 underline font-extrabold">PDF 1~2쪽 샘플로 보기</button>';
+      }
+    });
 }
 
 function setDetailTab(tab) {
@@ -2579,16 +2781,25 @@ function renderCartDrawer() {
         itemPrices: {}
       };
 
-  const setBanner = pricing.setCount > 0
-    ? `<div class="mb-3 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold flex items-center gap-1.5">
-         <span>🎉</span>
-         <span>5종 완성 세트 ${pricing.setCount}개 적용! 20% 세트 할인 (-${pricing.setDiscount.toLocaleString()}원)</span>
+  const setBanner = (pricing.setCount > 0 || pricing.sci27SetApplied)
+    ? `<div class="mb-3 space-y-1.5">
+         ${pricing.setCount > 0 ? `
+           <div class="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold flex items-center gap-1.5">
+             <span>🎉</span>
+             <span>5종 완성 세트 ${pricing.setCount}개 적용! 20% 세트 할인</span>
+           </div>` : ''}
+         ${pricing.sci27SetApplied ? `
+           <div class="px-3.5 py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-extrabold flex items-center gap-1.5">
+             <span>🎉</span>
+             <span>중1-1 과학 27편 전체 세트 20% 할인 (-${(pricing.sci27Discount || 13000).toLocaleString()}원) 적용!</span>
+           </div>` : ''}
        </div>`
     : '';
 
   container.innerHTML = setBanner + appState.cart.map(item => {
     const baseId = typeof getUnitSetBaseId === 'function' ? getUnitSetBaseId(item.id) : null;
-    const inSet = baseId && pricing.setBaseIds.includes(baseId);
+    const inSci27 = pricing.sci27SetApplied && typeof isMid1SciItem === 'function' && isMid1SciItem(item.id);
+    const inSet = (baseId && pricing.setBaseIds.includes(baseId)) || inSci27;
     const dispPrice = pricing.itemPrices[item.id] != null ? pricing.itemPrices[item.id] : item.price;
     return `
       <div class="flex gap-3 pb-3 border-b border-slate-100 items-start">
@@ -2597,7 +2808,7 @@ function renderCartDrawer() {
         </div>
         <div class="flex-1 min-w-0">
           <h4 class="text-xs font-bold text-slate-900 truncate">${item.title}</h4>
-          <div class="text-[11px] text-slate-400 mt-0.5">${item.grade} • ${item.format}${inSet ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-black">5종 세트 할인</span>' : ''}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${item.grade} • ${item.format}${inSet ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-black">${inSci27 ? '27편 세트 할인' : '5종 세트 할인'}</span>` : ''}</div>
           <div class="flex items-baseline justify-between mt-1">
             <div>
               ${inSet && dispPrice < item.price ? `<span class="text-[10px] text-slate-400 line-through mr-1">${item.price.toLocaleString()}원</span>` : ''}
