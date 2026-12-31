@@ -1513,7 +1513,8 @@ function renderProductDetailPage() {
   const samplePageData = prod.samplePreview.find(s => s.page === appState.previewCurrentPage) || prod.samplePreview[appState.previewCurrentPage - 1] || prod.samplePreview[0];
   const hasWebPreview = !!prod.webPreviewUrl;
   const activePreviewMode = hasWebPreview ? (appState.detailPreviewMode || 'web') : 'pdf';
-  const isMid1SciSingle = typeof isMid1SciItem === 'function' && isMid1SciItem(prod.id);
+  const sciSeries = typeof getMid1SciSeriesByItem === 'function' ? getMid1SciSeriesByItem(prod.id) : null;
+  const isMid1SciSingle = !!sciSeries;
   const isUnlocked = (typeof hasPurchasedProduct === 'function' && hasPurchasedProduct(prod.id)) || (typeof isAdminUser === 'function' && isAdminUser());
 
   const webViewerHtml = `
@@ -1593,9 +1594,9 @@ function renderProductDetailPage() {
                 </button>
               </div>
               ${isMid1SciSingle ? `
-                <button type="button" onclick="addMid1SciFullSetToCart(true, event)"
+                <button type="button" onclick="addMid1SciSeriesSetToCart('${sciSeries.key}', true, event)"
                   class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-700 hover:to-sky-700 text-white text-xs font-black transition shadow-sm">
-                  📦 27편 전체 세트 20% 할인 (51,800원) 바로 구매
+                  📦 ${sciSeries.shortLabel} 20% 할인 (${sciSeries.setPrice.toLocaleString()}원) 바로 구매
                 </button>
               ` : ''}
             </div>
@@ -1832,22 +1833,22 @@ function renderProductDetailPage() {
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <span class="inline-block px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black mb-1">20% 세트 특가</span>
-                    <h3 class="text-sm font-black">📦 중1-1 과학 27편 전체 완결 세트</h3>
+                    <h3 class="text-sm font-black">📦 ${sciSeries.label}</h3>
                   </div>
                   <div class="text-right shrink-0">
-                    <div class="text-[11px] text-slate-300 line-through">단품 27편 64,800원</div>
-                    <div class="text-base font-black text-amber-300">51,800원 <span class="text-[11px] text-teal-200 font-bold">(-13,000원)</span></div>
+                    <div class="text-[11px] text-slate-300 line-through">단품 ${sciSeries.count}편 ${sciSeries.origSum.toLocaleString()}원</div>
+                    <div class="text-base font-black text-amber-300">${sciSeries.setPrice.toLocaleString()}원 <span class="text-[11px] text-teal-200 font-bold">(-${sciSeries.saveAmt.toLocaleString()}원)</span></div>
                   </div>
                 </div>
                 <p class="text-[11px] text-slate-200 leading-relaxed">
-                  1~4단원 전 범위(01~27편) 고화질 완결 합본 PDF + 전체 목차 + 27편 단품 열람 권한을 한 번에 소장하세요.
+                  ${sciSeries.unitRange} 고화질 완결 합본 PDF + 전체 목차 + ${sciSeries.count}편 단품 열람 권한을 한 번에 소장하세요.
                 </p>
                 <div class="grid grid-cols-2 gap-2">
-                  <button type="button" onclick="navigateTo('product-detail', 'p_mid1_sci_all')"
+                  <button type="button" onclick="navigateTo('product-detail', '${sciSeries.setId}')"
                     class="w-full py-2.5 bg-white/15 hover:bg-white/25 text-white border border-white/25 font-extrabold rounded-xl transition text-xs">
                     전체 합본 보기
                   </button>
-                  <button type="button" onclick="addMid1SciFullSetToCart(true, event)"
+                  <button type="button" onclick="addMid1SciSeriesSetToCart('${sciSeries.key}', true, event)"
                     class="w-full py-2.5 bg-teal-400 hover:bg-teal-300 text-slate-950 font-black rounded-xl transition text-xs shadow-sm">
                     전체 세트 바로 구매
                   </button>
@@ -2781,25 +2782,28 @@ function renderCartDrawer() {
         itemPrices: {}
       };
 
-  const setBanner = (pricing.setCount > 0 || pricing.sci27SetApplied)
+  const appliedSci = Array.isArray(pricing.sciSeriesApplied) ? pricing.sciSeriesApplied : [];
+  const appliedSciKeys = new Set(appliedSci.map(s => s.key));
+  const setBanner = (pricing.setCount > 0 || appliedSci.length > 0)
     ? `<div class="mb-3 space-y-1.5">
          ${pricing.setCount > 0 ? `
            <div class="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold flex items-center gap-1.5">
              <span>🎉</span>
              <span>5종 완성 세트 ${pricing.setCount}개 적용! 20% 세트 할인</span>
            </div>` : ''}
-         ${pricing.sci27SetApplied ? `
+         ${appliedSci.map(s => `
            <div class="px-3.5 py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-extrabold flex items-center gap-1.5">
              <span>🎉</span>
-             <span>중1-1 과학 27편 전체 세트 20% 할인 (-${(pricing.sci27Discount || 13000).toLocaleString()}원) 적용!</span>
-           </div>` : ''}
+             <span>${s.label} 20% 할인 (-${s.discount.toLocaleString()}원) 적용!</span>
+           </div>`).join('')}
        </div>`
     : '';
 
   container.innerHTML = setBanner + appState.cart.map(item => {
     const baseId = typeof getUnitSetBaseId === 'function' ? getUnitSetBaseId(item.id) : null;
-    const inSci27 = pricing.sci27SetApplied && typeof isMid1SciItem === 'function' && isMid1SciItem(item.id);
-    const inSet = (baseId && pricing.setBaseIds.includes(baseId)) || inSci27;
+    const itemSci = typeof getMid1SciSeriesByItem === 'function' ? getMid1SciSeriesByItem(item.id) : null;
+    const inSciSeries = itemSci && appliedSciKeys.has(itemSci.key);
+    const inSet = (baseId && pricing.setBaseIds.includes(baseId)) || inSciSeries;
     const dispPrice = pricing.itemPrices[item.id] != null ? pricing.itemPrices[item.id] : item.price;
     return `
       <div class="flex gap-3 pb-3 border-b border-slate-100 items-start">
@@ -2808,7 +2812,7 @@ function renderCartDrawer() {
         </div>
         <div class="flex-1 min-w-0">
           <h4 class="text-xs font-bold text-slate-900 truncate">${item.title}</h4>
-          <div class="text-[11px] text-slate-400 mt-0.5">${item.grade} • ${item.format}${inSet ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-black">${inSci27 ? '27편 세트 할인' : '5종 세트 할인'}</span>` : ''}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${item.grade} • ${item.format}${inSet ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-black">${inSciSeries ? itemSci.badgeLabel : '5종 세트 할인'}</span>` : ''}</div>
           <div class="flex items-baseline justify-between mt-1">
             <div>
               ${inSet && dispPrice < item.price ? `<span class="text-[10px] text-slate-400 line-through mr-1">${item.price.toLocaleString()}원</span>` : ''}

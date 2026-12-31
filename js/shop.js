@@ -6,13 +6,58 @@
 const CART_STORAGE_KEY = 'cart_ids_v1';
 const UNIT_SET_PRICE = 9000;
 const UNIT_SET_ID_RE = /^(p_(?:v?mid\d+_(?:no|jh|pym|phs)_\d+_\d+|sci\d+_\d{2}))(?:_s([1-4]))?$/;
+const MID1_SCI_SERIES = [
+  {
+    key: 'sem1',
+    setId: 'p_mid1_sci_all',
+    itemRe: /^p_mid1_sci_(0[1-9]|1[0-9]|2[0-7])$/,
+    count: 27,
+    setPrice: 51800,
+    origSum: 64800,
+    saveAmt: 13000,
+    storagePrefix: 'mid1_sci_1',
+    label: '중1-1 과학 27편 전체 완결 세트',
+    shortLabel: '27편 전체 세트',
+    badgeLabel: '27편 세트 할인',
+    unitRange: '1~4단원 전 범위(01~27편)',
+    subtitle: '2022 개정 중1-1 과학 1~4단원 전 범위'
+  },
+  {
+    key: 'sem2',
+    setId: 'p_mid1_2_sci_all',
+    itemRe: /^p_mid1_2_sci_(0[1-9]|1[0-9]|2[0-4])$/,
+    count: 24,
+    setPrice: 46000,
+    origSum: 57600,
+    saveAmt: 11600,
+    storagePrefix: 'mid1_sci_2',
+    label: '중1-2 과학 24편 전체 완결 세트',
+    shortLabel: '24편 전체 세트',
+    badgeLabel: '24편 세트 할인',
+    unitRange: '5~7단원 전 범위(01~24편)',
+    subtitle: '2022 개정 중1-2 과학 5~7단원 전 범위'
+  }
+];
 const MID1_SCI_SET_ID = 'p_mid1_sci_all';
 const MID1_SCI_SET_PRICE = 51800;
-const MID1_SCI_ITEM_RE = /^p_mid1_sci_(0[1-9]|1[0-9]|2[0-7])$/;
 let cartRestored = false;
 
+function getMid1SciSeriesByItem(id) {
+  const s = String(id || '');
+  return MID1_SCI_SERIES.find(ser => ser.itemRe.test(s)) || null;
+}
+
+function getMid1SciSeriesBySet(id) {
+  const s = String(id || '');
+  return MID1_SCI_SERIES.find(ser => ser.setId === s) || null;
+}
+
+function getMid1SciSeriesByKey(key) {
+  return MID1_SCI_SERIES.find(ser => ser.key === key) || null;
+}
+
 function isMid1SciItem(id) {
-  return MID1_SCI_ITEM_RE.test(String(id || ''));
+  return !!getMid1SciSeriesByItem(id);
 }
 
 function hasPurchasedProduct(productId) {
@@ -21,38 +66,46 @@ function hasPurchasedProduct(productId) {
     ? appState.purchasedProducts
     : [];
   if (list.includes(pid)) return true;
-  if (isMid1SciItem(pid) && list.includes(MID1_SCI_SET_ID)) return true;
+  const ser = getMid1SciSeriesByItem(pid);
+  if (ser && list.includes(ser.setId)) return true;
   return false;
 }
 
-function addMid1SciFullSetToCart(buyImmediately = false, event = null) {
+function addMid1SciSeriesSetToCart(seriesKey, buyImmediately = false, event = null) {
   if (event && event.stopPropagation) event.stopPropagation();
+  const ser = getMid1SciSeriesByKey(seriesKey);
+  if (!ser) return;
   const fullSet = (typeof MOCK_PRODUCTS !== 'undefined')
-    ? MOCK_PRODUCTS.find(p => p.id === MID1_SCI_SET_ID)
+    ? MOCK_PRODUCTS.find(p => p.id === ser.setId)
     : null;
   if (!fullSet) {
-    if (typeof showToast === 'function') showToast('중1-1 과학 27편 전체 완결 합본 상품이 아직 준비되지 않았습니다.', 'info');
+    if (typeof showToast === 'function') showToast(`${ser.label} 상품이 아직 준비되지 않았습니다.`, 'info');
     return;
   }
-  const hasPartials = appState.cart.some(c => isMid1SciItem(c.id));
-  const exists = appState.cart.find(c => c.id === MID1_SCI_SET_ID);
+  const hasPartials = appState.cart.some(c => ser.itemRe.test(String(c.id || '')));
+  const exists = appState.cart.find(c => c.id === ser.setId);
   if (!exists) {
     appState.cart.push({ ...fullSet, qty: 1 });
   }
   updateCartBadge();
   if (typeof renderCartDrawer === 'function') renderCartDrawer();
   if (typeof showToast === 'function') {
+    const pStr = ser.setPrice.toLocaleString();
     if (exists) {
-      showToast('이미 27편 전체 완결 합본이 장바구니에 담겨 있습니다.', 'info');
+      showToast(`이미 ${ser.count}편 전체 완결 합본이 장바구니에 담겨 있습니다.`, 'info');
     } else if (hasPartials) {
-      showToast('27편 전체 합본(20% 할인 51,800원)을 담았습니다. 중복 단품은 장바구니에서 정리해주세요.', 'success');
+      showToast(`${ser.count}편 전체 합본(20% 할인 ${pStr}원)을 담았습니다. 중복 단품은 장바구니에서 정리해주세요.`, 'success');
     } else {
-      showToast('중1-1 과학 27편 완결 합본 (20% 할인 51,800원)이 장바구니에 담겼습니다.', 'success');
+      showToast(`${ser.label} (20% 할인 ${pStr}원)이 장바구니에 담겼습니다.`, 'success');
     }
   }
   if (buyImmediately && typeof toggleCartDrawer === 'function') {
     toggleCartDrawer(true);
   }
+}
+
+function addMid1SciFullSetToCart(buyImmediately = false, event = null) {
+  return addMid1SciSeriesSetToCart('sem1', buyImmediately, event);
 }
 
 async function loadUnlockedProductViewer(productId) {
@@ -74,8 +127,11 @@ async function loadUnlockedProductViewer(productId) {
   try {
     // 관리자 + 단품 HTML 전체본이 있는 경우 우선 HTML 전체본 열람
     const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
-    if (isAdmin && isMid1SciItem(productId)) {
-      const htmlPath = `mid1_sci_1/${productId}_full.html`;
+    const itemSeries = getMid1SciSeriesByItem(productId);
+    const setSeries = getMid1SciSeriesBySet(productId);
+    const anySeries = itemSeries || setSeries;
+    if (isAdmin && itemSeries) {
+      const htmlPath = `${itemSeries.storagePrefix}/${productId}_full.html`;
       const { data: signedHtml, error: shErr } = await client.storage
         .from('materials')
         .createSignedUrl(htmlPath, 120);
@@ -97,8 +153,8 @@ async function loadUnlockedProductViewer(productId) {
 
     // 구매자(및 합본 PDF)는 get_download_path -> signed PDF Blob 뷰어
     let filePath = null;
-    if (isMid1SciItem(productId) && !appState.purchasedProducts.includes(productId) && appState.purchasedProducts.includes(MID1_SCI_SET_ID)) {
-      const { data, error } = await client.rpc('get_download_path', { p_product_id: MID1_SCI_SET_ID });
+    if (itemSeries && !appState.purchasedProducts.includes(productId) && appState.purchasedProducts.includes(itemSeries.setId)) {
+      const { data, error } = await client.rpc('get_download_path', { p_product_id: itemSeries.setId });
       if (!error) {
         const row = Array.isArray(data) ? data[0] : data;
         filePath = row && row.file_path ? row.file_path : null;
@@ -110,8 +166,8 @@ async function loadUnlockedProductViewer(productId) {
       const row = Array.isArray(data) ? data[0] : data;
       filePath = row && row.file_path ? row.file_path : null;
     }
-    if (!filePath && isAdmin && (isMid1SciItem(productId) || productId === MID1_SCI_SET_ID)) {
-      filePath = `mid1_sci_1/${productId}.pdf`;
+    if (!filePath && isAdmin && anySeries) {
+      filePath = `${anySeries.storagePrefix}/${productId}.pdf`;
     }
     if (!filePath) throw new Error('구매 내역 또는 등록된 파일이 없습니다.');
 
@@ -207,24 +263,37 @@ function computeCartPricing(items) {
     }
   });
 
-  // 중1-1 과학 27편 전체 장바구니 자동 20% 할인 (합계 64,800원 -> 51,800원)
-  const sci27Items = list.filter(it => isMid1SciItem(it.id));
-  const uniqueSci27 = new Set(sci27Items.map(it => it.id));
+  // 중1-1(27편 -> 51,800원) / 중1-2(24편 -> 46,000원) 과학 전편 장바구니 자동 20% 할인
+  const sciSeriesApplied = [];
   let sci27SetApplied = false;
   let sci27Discount = 0;
-  if (uniqueSci27.size === 27) {
-    const sum27 = sci27Items.reduce((acc, it) => acc + (Number(it.price) || 0), 0);
-    sci27Discount = Math.max(0, sum27 - MID1_SCI_SET_PRICE);
-    if (sci27Discount > 0) {
-      sci27SetApplied = true;
-      setDiscount += sci27Discount;
-      const each = Math.floor(MID1_SCI_SET_PRICE / 27);
-      const rem = MID1_SCI_SET_PRICE - each * 27;
-      sci27Items.forEach((it, idx) => {
-        itemPrices[it.id] = each + (idx === 0 ? rem : 0);
-      });
+  MID1_SCI_SERIES.forEach(ser => {
+    const serItems = list.filter(it => ser.itemRe.test(String(it.id || '')));
+    const uniqueIds = new Set(serItems.map(it => it.id));
+    if (uniqueIds.size === ser.count) {
+      const sumAll = serItems.reduce((acc, it) => acc + (Number(it.price) || 0), 0);
+      const disc = Math.max(0, sumAll - ser.setPrice);
+      if (disc > 0) {
+        setDiscount += disc;
+        const each = Math.floor(ser.setPrice / ser.count);
+        const rem = ser.setPrice - each * ser.count;
+        serItems.forEach((it, idx) => {
+          itemPrices[it.id] = each + (idx === 0 ? rem : 0);
+        });
+        sciSeriesApplied.push({
+          key: ser.key,
+          label: ser.label,
+          badgeLabel: ser.badgeLabel,
+          count: ser.count,
+          discount: disc
+        });
+        if (ser.key === 'sem1') {
+          sci27SetApplied = true;
+          sci27Discount = disc;
+        }
+      }
     }
-  }
+  });
 
   const finalTotal = rawPrice - setDiscount;
   return {
@@ -233,6 +302,7 @@ function computeCartPricing(items) {
     setCount,
     setDiscount,
     setBaseIds,
+    sciSeriesApplied,
     sci27SetApplied,
     sci27Discount,
     finalTotal,
@@ -583,8 +653,9 @@ async function downloadPurchased(productId) {
   }
   try {
     let targetId = productId;
-    if (isMid1SciItem(productId) && !appState.purchasedProducts.includes(productId) && appState.purchasedProducts.includes(MID1_SCI_SET_ID)) {
-      targetId = MID1_SCI_SET_ID;
+    const itemSeries = getMid1SciSeriesByItem(productId);
+    if (itemSeries && !appState.purchasedProducts.includes(productId) && appState.purchasedProducts.includes(itemSeries.setId)) {
+      targetId = itemSeries.setId;
     }
     const { data, error } = await client.rpc('get_download_path', { p_product_id: targetId });
     if (error) throw new Error(error.message);
