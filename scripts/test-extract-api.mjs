@@ -9,7 +9,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createServer } from '../server/index.mjs';
-import { DUPLICATE_MESSAGE } from '../server/extractQuestions.mjs';
+import { DUPLICATE_MESSAGE, POLICE_ACADEMY_EXCLUDED_MESSAGE } from '../server/extractQuestions.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,6 +48,16 @@ async function main() {
       semester: '1학기',
       unit: '1단원 문학',
       school: '테스트고'
+    },
+    {
+      id: 'p_pol_test',
+      title: '[2028 경찰대학 국어] 실전 모의고사 테스트',
+      grade: '고3',
+      subject: '국어',
+      category: '사관학교·경찰대',
+      ebs_part: '경찰대학',
+      publisher: '1318내신닷컴',
+      unit: '기출문제'
     }
   ];
   const mockFiles = [
@@ -55,6 +65,11 @@ async function main() {
       product_id: 'p_test_pdf',
       file_path: 'tests/p_test_pdf.pdf',
       file_name: 'p_test_pdf.pdf'
+    },
+    {
+      product_id: 'p_pol_test',
+      file_path: 'tests/p_pol_test.pdf',
+      file_name: 'p_pol_test.pdf'
     }
   ];
   const fakePdfBytes = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'utf8');
@@ -293,7 +308,19 @@ async function main() {
     const jGet = await rGet.json();
     assert.ok(jGet.extractedIds.includes('p_test_pdf'));
 
-    // 6) js/admin.js UI VM 테스트 (버튼 렌더 / 완료 상태 / 재클릭 시 API 미호출 / 캐시 무효화)
+    // 5-1) 사관학교·경찰대학 자료 직접 호출 시 400 차단 & Gemini 미호출
+    const rPol = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify({ materialId: 'p_pol_test' })
+    });
+    assert.equal(rPol.status, 400, '사관학교·경찰대학 자료는 400 차단되어야 함');
+    const jPol = await rPol.json();
+    assert.equal(jPol.code, 'POLICE_ACADEMY_EXCLUDED');
+    assert.equal(jPol.error, POLICE_ACADEMY_EXCLUDED_MESSAGE);
+    assert.equal(geminiCallCount, 1, '사관학교·경찰대학 차단 시 Gemini 호출 금지');
+
+    // 6) js/admin.js UI VM 테스트 (버튼 렌더 / 완료 상태 / 재클릭 시 API 미호출 / 캐시 무효화 / 사관학교·경찰대학 버튼 숨김)
     let uiFetchCalls = 0;
     const toasts = [];
     const mockBanner = { textContent: '', className: '' };
@@ -314,7 +341,14 @@ async function main() {
         }
       },
       appState: { currentPage: 'admin' },
-      catalogState: { dbProducts: [{ id: 'p_new', format: 'PDF' }, { id: 'p_done', format: 'PDF' }] },
+      catalogState: {
+        dbProducts: [
+          { id: 'p_new', format: 'PDF', subject: '국어' },
+          { id: 'p_done', format: 'PDF', subject: '국어' },
+          { id: 'p_pol_test', format: 'PDF', subject: '사관학교·경찰대학', title: '경찰대학 테스트' },
+          { id: 'p_acad_test', format: 'PDF', subject: '국어', category: '사관학교·경찰대', ebsPart: '사관학교', title: '사관학교 기출 테스트' }
+        ]
+      },
       qbState: { dbCache: { '국어::고1': [{ id: 'old' }] } },
       qbAdminState: { loadedSubject: '국어' },
       showToast: (msg, type) => toasts.push({ msg, type }),
@@ -331,21 +365,35 @@ async function main() {
     vm.runInNewContext(fs.readFileSync(path.join(ROOT_DIR, 'js/admin.js'), 'utf8') + '; this.adminState = adminState;', adminCtx);
     adminCtx.adminState.filesByProduct = {
       p_new: { product_id: 'p_new', file_path: 'a/new.pdf', file_name: 'new.pdf' },
-      p_done: { product_id: 'p_done', file_path: 'a/done.pdf', file_name: 'done.pdf' }
+      p_done: { product_id: 'p_done', file_path: 'a/done.pdf', file_name: 'done.pdf' },
+      p_pol_test: { product_id: 'p_pol_test', file_path: 'a/pol.pdf', file_name: 'pol.pdf' },
+      p_acad_test: { product_id: 'p_acad_test', file_path: 'a/acad.pdf', file_name: 'acad.pdf' }
     };
     adminCtx.adminState.extractedByProduct = { p_done: { originalCount: 2, twinCount: 2 } };
 
-    const htmlNew = adminCtx.renderAdminFileCell({ id: 'p_new', format: 'PDF' });
+    const htmlNew = adminCtx.renderAdminFileCell({ id: 'p_new', format: 'PDF', subject: '국어' });
     assert.ok(htmlNew.includes('DB+변형'), '미탑재 PDF 행에 DB+변형 버튼 필요');
-    const htmlDone = adminCtx.renderAdminFileCell({ id: 'p_done', format: 'PDF' });
+    const htmlDone = adminCtx.renderAdminFileCell({ id: 'p_done', format: 'PDF', subject: '국어' });
     assert.ok(htmlDone.includes('탑재 완료'), '탑재된 PDF 행에 탑재 완료 버튼 필요');
     assert.ok(!htmlDone.includes('disabled'), '탑재 완료 버튼은 재클릭 안내를 위해 disabled이면 안 됨');
+
+    // 사관학교·경찰대학 PDF 행에는 DB+변형/탑재 완료 버튼 미노출 + 파일 다운만 유지
+    const htmlPol = adminCtx.renderAdminFileCell({ id: 'p_pol_test', format: 'PDF', subject: '사관학교·경찰대학' });
+    assert.ok(htmlPol.includes('파일 다운'), '경찰대학 행에도 파일 다운 버튼은 유지되어야 함');
+    assert.ok(!htmlPol.includes('DB+변형') && !htmlPol.includes('탑재 완료'), '경찰대학 행에 DB+변형 버튼이 노출되면 안 됨');
+    const htmlAcad = adminCtx.renderAdminFileCell({ id: 'p_acad_test', format: 'PDF', subject: '국어', category: '사관학교·경찰대', ebsPart: '사관학교' });
+    assert.ok(htmlAcad.includes('파일 다운'), '사관학교 행에도 파일 다운 버튼은 유지되어야 함');
+    assert.ok(!htmlAcad.includes('DB+변형') && !htmlAcad.includes('탑재 완료'), '사관학교 행에 DB+변형 버튼이 노출되면 안 됨');
+    await adminCtx.adminExtractQuestions('p_pol_test');
+    assert.equal(uiFetchCalls, 0, '사관학교·경찰대학 자료 호출 시 API 호출 금지');
+    assert.equal(mockBanner.textContent, POLICE_ACADEMY_EXCLUDED_MESSAGE);
+    assert.equal(toasts[0].msg, POLICE_ACADEMY_EXCLUDED_MESSAGE);
 
     // 재클릭 시 fetch 호출 0회 + 정확한 안내 문구
     await adminCtx.adminExtractQuestions('p_done');
     assert.equal(uiFetchCalls, 0, '탑재 완료 버튼 재클릭 시 API 호출 금지');
     assert.equal(mockBanner.textContent, DUPLICATE_MESSAGE);
-    assert.equal(toasts[0].msg, DUPLICATE_MESSAGE);
+    assert.equal(toasts[toasts.length - 1].msg, DUPLICATE_MESSAGE);
 
     // 신규 추출 시 fetch 1회 + qbState.dbCache 무효화 + 탑재 완료 전환
     await adminCtx.adminExtractQuestions('p_new');

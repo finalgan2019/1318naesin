@@ -5,6 +5,12 @@
 // (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase 런타임에서 자동 주입됨)
 
 const DUPLICATE_MESSAGE = '이미 문제은행 DB와 변형 문항이 생성된 자료입니다.';
+const POLICE_ACADEMY_EXCLUDED_MESSAGE = '사관학교·경찰대학 자료는 원본 자료 전용으로 DB+변형 자동 생성을 지원하지 않습니다.';
+
+function isPoliceOrAcademyProduct(product: Record<string, unknown>): boolean {
+  const hay = `${product.id || ''} ${product.subject || ''} ${product.category || ''} ${product.ebs_part || ''} ${product.ebsPart || ''} ${product.title || ''}`;
+  return /사관학교|경찰대|^p_pol_|\sp_pol_/i.test(hay);
+}
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 const CIRCLED = ['①', '②', '③', '④', '⑤'];
@@ -205,6 +211,9 @@ Deno.serve(async (req: Request) => {
   ]);
   const product = prodResp.ok ? (await prodResp.json())?.[0] : null;
   if (!product) return jsonResp(404, { ok: false, code: 'NOT_FOUND', error: `자료를 찾을 수 없습니다: ${materialId}` });
+  if (isPoliceOrAcademyProduct(product)) {
+    return jsonResp(400, { ok: false, code: 'POLICE_ACADEMY_EXCLUDED', error: POLICE_ACADEMY_EXCLUDED_MESSAGE });
+  }
   const fileRow = fileResp.ok ? (await fileResp.json())?.[0] : null;
   if (!fileRow?.file_path) return jsonResp(404, { ok: false, code: 'FILE_NOT_FOUND', error: '업로드된 PDF 파일이 없습니다.' });
   const isPdf = String(fileRow.file_path).toLowerCase().endsWith('.pdf') || String(fileRow.file_name || '').toLowerCase().endsWith('.pdf');

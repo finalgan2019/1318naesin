@@ -179,6 +179,13 @@ function adminIsPdfFile(fileInfo) {
 }
 
 const ADMIN_DUPLICATE_EXTRACT_MSG = '이미 문제은행 DB와 변형 문항이 생성된 자료입니다.';
+const ADMIN_EXCLUDED_EXTRACT_MSG = '사관학교·경찰대학 자료는 원본 자료 전용으로 DB+변형 자동 생성을 지원하지 않습니다.';
+
+function adminIsPoliceOrAcademyProduct(p) {
+  if (!p) return false;
+  const hay = `${p.id || ''} ${p.subject || ''} ${p.category || ''} ${p.ebsPart || ''} ${p.ebs_part || ''} ${p.title || ''}`;
+  return /사관학교|경찰대|^p_pol_|\sp_pol_/i.test(hay);
+}
 
 function adminGetExtractApiUrl() {
   const cfg = (typeof window !== 'undefined' && window.APP_CONFIG) ? window.APP_CONFIG : {};
@@ -206,6 +213,7 @@ function adminShowExtractMsg(msg, type = 'info') {
 
 function renderAdminExtractButton(p, fileInfo) {
   if (!adminIsPdfFile(fileInfo)) return '';
+  if (adminIsPoliceOrAcademyProduct(p)) return '';
   const pid = p.id;
   if (adminState.extractingIds && adminState.extractingIds.has(pid)) {
     return `<button type="button" disabled class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[11px] font-bold whitespace-nowrap cursor-wait"><svg class="w-3 h-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>생성 중...</button>`;
@@ -398,6 +406,14 @@ async function adminExtractQuestions(productId) {
   }
   const pid = String(productId || '').trim();
   if (!pid) return;
+
+  const prod = (typeof catalogState !== 'undefined' && Array.isArray(catalogState.dbProducts))
+    ? catalogState.dbProducts.find(x => x && x.id === pid)
+    : null;
+  if (adminIsPoliceOrAcademyProduct(prod || { id: pid })) {
+    adminShowExtractMsg(ADMIN_EXCLUDED_EXTRACT_MSG, 'info');
+    return;
+  }
 
   // 이미 탑재 완료된 자료는 API를 호출하지 않고 즉시 안내 문구 표시
   if (adminState.extractedByProduct && adminState.extractedByProduct[pid]) {
