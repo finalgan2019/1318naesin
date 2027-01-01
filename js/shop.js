@@ -778,7 +778,7 @@ async function downloadFreeProduct(productId, event) {
   }
   const baseUrl = (typeof APP_CONFIG !== 'undefined' && APP_CONFIG.SUPABASE_URL)
     ? APP_CONFIG.SUPABASE_URL
-    : 'https://gtdvttznvvgapoaksfyu.supabase.co';
+    : 'https://ndcgddxnnplsiipzjqhe.supabase.co';
   const fileUrl = `${baseUrl}/storage/v1/object/public/previews/free_exams/${encodeURIComponent(productId)}.pdf`;
   const safeTitle = String(prod.title || productId).replace(/[\\/:*?"<>|]+/g, '').trim();
   const fileName = `${safeTitle}.pdf`;
